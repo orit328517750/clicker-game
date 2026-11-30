@@ -7,6 +7,9 @@
     "start": "node server.js",
     "make-audio": "node tools/make-audio.js"
   },
+  "engines": {
+    "node": ">=18"
+  },
   "dependencies": {
     "express": "^4.22.3",
     "socket.io": "^4.8.4"

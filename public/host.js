@@ -1,4 +1,4 @@
-const socket = io();
+const socket = Clicker.socket;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -21,7 +21,7 @@ socket.on('state', s => {
 });
 
 function send(action, data) {
-  socket.emit('host', { action, data }, res => { if (res && !res.ok) toast(res.error); });
+  return Clicker.send(action, data).catch(err => { toast(err.message); });
 }
 
 function toast(msg) {
@@ -88,6 +88,7 @@ function react(p, s) {
       setTimeout(() => FX.burst(s.question.type === 'quiz' ? 70 : 40, false), 1300);
     }
     if (s.phase === 'ended') {
+      downloadCsv(); // קובץ התוצאות יורד למחשב של המנחה
       Sound.fx.fanfare();
       setTimeout(() => Sound.fx.applause(), 1500);
       setTimeout(() => FX.burst(220), 1500);
@@ -232,7 +233,7 @@ $('lobbyPlayers').addEventListener('click', e => {
   const name = prompt(`שם למשתתף ${phone}\n(כדי להסיר מהמשחק כתבו: מחק)`, p ? p.name : '');
   if (name === null) return;
   if (name.trim() === 'מחק') send('remove', { phone });
-  else if (name.trim()) send('rename', { phone, name });
+  else if (name.trim()) Clicker.setName(phone, name).catch(err => toast(err.message));
 });
 
 function renderQuestion(fresh) {
@@ -328,6 +329,19 @@ function renderPodium() {
     return `<div class="pod p${i + 1}">${crown}<div class="who">${esc(p.name)}</div><div class="pts">${p.score} נקודות</div><div class="block">${i + 1}</div></div>`;
   }).join('');
   $('savedCsv').innerHTML = state.lastCsv
-    ? `התוצאות נשמרו: <a href="/results/${encodeURIComponent(state.lastCsv)}" download>${esc(state.lastCsv)}</a>`
+    ? `התוצאות: <a href="#" id="csvLink">${esc(state.lastCsv)}</a> <small>(יורד לתיקיית ההורדות)</small>`
     : '';
 }
+
+// התוצאות לא נשמרות בשרת – הן יורדות כקובץ למחשב של המנחה
+async function downloadCsv() {
+  try {
+    const { fileName, content } = await Clicker.send('csv');
+    Clicker.download(fileName, content);
+  } catch (err) { toast('לא הצלחתי להוריד את התוצאות: ' + err.message); }
+}
+$('savedCsv').addEventListener('click', e => {
+  if (e.target.id !== 'csvLink') return;
+  e.preventDefault();
+  downloadCsv();
+});

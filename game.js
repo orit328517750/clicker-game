@@ -1,10 +1,9 @@
-// לוגיקת המשחק: משתתפים, שאלות, טיימר, ניקוד ושמירת תוצאות
+// לוגיקת המשחק: משתתפים, שאלות, טיימר, ניקוד ותוצאות
+// השרת לא שומר שום קובץ: השאלות והשמות מגיעים מהדפדפן של המנחה,
+// וקובץ התוצאות נשלח אליו להורדה.
 const fs = require('fs');
 const path = require('path');
 const EventEmitter = require('events');
-
-const NAMES_FILE = path.join(__dirname, 'names.json');
-const RESULTS_DIR = path.join(__dirname, 'results');
 
 // שלבי המשחק
 // lobby    - מסך פתיחה
@@ -21,7 +20,7 @@ class Game extends EventEmitter {
     super();
     this.config = config;
     this.players = new Map(); // phone -> player
-    this.names = loadJson(NAMES_FILE, {});
+    this.names = {}; // phone -> name, מהדפדפן של המנחה
     this.loadQuestions();
     this.resetGame();
   }
@@ -53,32 +52,46 @@ class Game extends EventEmitter {
     return { title, questions };
   }
 
+  // השאלות שמגיעות עם הפרויקט (questions.json). משמשות כברירת מחדל למנחה חדש
+  defaultQuestions() {
+    return Game.validateQuestions(JSON.parse(fs.readFileSync(this.questionsPath(), 'utf8')));
+  }
+
   loadQuestions() {
-    const data = Game.validateQuestions(JSON.parse(fs.readFileSync(this.questionsPath(), 'utf8')));
+    this.applyQuestions(this.defaultQuestions());
+  }
+
+  applyQuestions(data) {
     this.title = data.title;
     this.questions = data.questions.map(q => ({ ...q, correct: q.type === 'quiz' ? q.correct : null }));
   }
 
-  // שמירת שאלות ממסך הניהול. באמצע משחק – ייכנסו לתוקף במשחק הבא
-  saveQuestions(data) {
+  // שאלות מהדפדפן של המנחה. במסך הפתיחה (או force) נכנסות מיד,
+  // ובאמצע משחק – כשלוחצים "משחק חדש"
+  setQuestions(data, force = false) {
     const clean = Game.validateQuestions(data);
-    fs.writeFileSync(this.questionsPath(), JSON.stringify(clean, null, 2), 'utf8');
-    if (this.phase === 'lobby') { this.loadQuestions(); this.emitState(); return { applied: true }; }
-    this.pendingReload = true;
+    if (force || this.phase === 'lobby') {
+      this.pendingQuestions = null;
+      this.applyQuestions(clean);
+      this.emitState();
+      return { applied: true };
+    }
+    this.pendingQuestions = clean;
     return { applied: false };
   }
 
   resetGame() {
     clearTimeout(this.timer);
-    if (this.pendingReload) {
-      this.pendingReload = false;
-      try { this.loadQuestions(); } catch (e) { console.error('שגיאה בטעינת השאלות:', e.message); }
+    if (this.pendingQuestions) {
+      this.applyQuestions(this.pendingQuestions);
+      this.pendingQuestions = null;
     }
     this.phase = 'lobby';
     this.qIndex = -1;
     this.answers = []; // answers[qIndex] = Map(phone -> {key, elapsedMs, points, correct})
     this.q = null; // מצב זמן של השאלה הנוכחית
     this.lastCsv = null;
+    this.lastCsvContent = null;
     // משחק חדש: מי שלא מחובר יוצא מהרשימה (השם שלו שמור, ויחזור אם יתקשר שוב)
     for (const [phone, p] of this.players) if (!p.connected) this.players.delete(phone);
     for (const p of this.players.values()) p.score = 0;
@@ -113,34 +126,17 @@ class Game extends EventEmitter {
     }
   }
 
-  // שם למספר טלפון – גם למספר שעוד לא התקשר
-  rename(phone, name) {
-    phone = normalizePhone(phone);
-    name = String(name || '').trim().slice(0, 30);
-    if (!phone || !name) throw new Error('צריך מספר טלפון ושם');
-    this.names[phone] = name;
-    saveJson(NAMES_FILE, this.names);
-    const p = this.players.get(phone);
-    if (p) p.name = name;
+  // כל השמות של המנחה (phone -> name), מהדפדפן שלו
+  setNames(map) {
+    const names = {};
+    for (const [ph, nm] of Object.entries(map || {})) {
+      const phone = normalizePhone(ph);
+      const name = String(nm || '').trim().slice(0, 30);
+      if (phone && name) names[phone] = name;
+    }
+    this.names = names;
+    for (const p of this.players.values()) p.name = names[p.phone] || this.defaultName(p.phone);
     this.emitState();
-  }
-
-  deleteName(phone) {
-    phone = normalizePhone(phone);
-    delete this.names[phone];
-    saveJson(NAMES_FILE, this.names);
-    const p = this.players.get(phone);
-    if (p) p.name = this.defaultName(phone);
-    this.emitState();
-  }
-
-  // רשימה מאוחדת: מספרים עם שם שמור + מי שמחובר עכשיו
-  namesList() {
-    const phones = new Set([...Object.keys(this.names), ...this.players.keys()]);
-    return [...phones].map(phone => {
-      const p = this.players.get(phone);
-      return { phone, name: this.names[phone] || '', displayName: p ? p.name : this.names[phone], inGame: !!p, connected: !!(p && p.connected) };
-    }).sort((a, b) => (b.connected - a.connected) || (b.inGame - a.inGame) || a.phone.localeCompare(b.phone));
   }
 
   removePlayer(phone) {
@@ -245,9 +241,11 @@ class Game extends EventEmitter {
     if (this.phase === 'open') this.closeQuestion(false);
     this.phase = 'ended';
     try {
-      this.lastCsv = this.saveCsv();
+      const csv = this.buildCsv();
+      this.lastCsv = csv.fileName;
+      this.lastCsvContent = csv.content;
     } catch (e) {
-      console.error('שגיאה בשמירת CSV:', e);
+      console.error('שגיאה ביצירת CSV:', e);
     }
     this.emitState();
   }
@@ -348,8 +346,8 @@ class Game extends EventEmitter {
   }
 
   // ---------- CSV ----------
-  saveCsv() {
-    if (!fs.existsSync(RESULTS_DIR)) fs.mkdirSync(RESULTS_DIR, { recursive: true });
+  // קובץ התוצאות נבנה בזיכרון ונשלח לדפדפן של המנחה
+  buildCsv() {
     const d = new Date();
     const pad = n => String(n).padStart(2, '0');
     const fileName = `results-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}.csv`;
@@ -378,10 +376,8 @@ class Game extends EventEmitter {
       for (const a of this.answers[i].values()) counts[a.key - 1]++;
       rows.push([i + 1, q.type === 'quiz' ? 'חידון' : 'סקר', q.text, q.correct || '', this.answers[i].size, ...counts.slice(0, q.options.length)]);
     }
-    const csv = '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
-    fs.writeFileSync(path.join(RESULTS_DIR, fileName), csv, 'utf8');
-    console.log('התוצאות נשמרו:', path.join('results', fileName));
-    return fileName;
+    const content = '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+    return { fileName, content };
   }
 }
 
@@ -395,13 +391,6 @@ function normalizePhone(phone) {
 function csvCell(v) {
   const s = v === undefined || v === null ? '' : String(v);
   return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-}
-
-function loadJson(file, fallback) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
-}
-function saveJson(file, data) {
-  fs.writeFileSync(file, JSON.stringify(data, null, 2), 'utf8');
 }
 
 Game.normalizePhone = normalizePhone;

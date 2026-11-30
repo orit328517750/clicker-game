@@ -68,7 +68,9 @@
     .opt input[type=text] { flex: 1; border: 0; background: transparent; padding: 7px 4px; }
     .opt label { font-size: .8rem; color: var(--muted); display: flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
     .q.poll .opt label { display: none; }
-    .add-q { display: flex; gap: 10px; margin-top: 10px; }
+    .add-q { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+    .files { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+    .files .hint { margin: 0; flex-basis: 100%; }
 
     .savebar { position: fixed; bottom: 0; inset-inline: 0; padding: 12px 24px; background: rgba(20, 2, 8, .95); border-top: 1px solid var(--line); display: flex; gap: 14px; align-items: center; z-index: 5; }
     .savebar.hide { display: none; }
@@ -95,7 +97,7 @@
     <!-- שמות -->
     <section class="pane active" id="pane-names">
       <h2>שמות למספרי טלפון</h2>
-      <p class="hint">השם יוצג במסך המשחק במקום המספר. אפשר להגדיר מראש גם למי שעוד לא התקשר. השמות נשמרים גם למשחקים הבאים.</p>
+      <p class="hint">השם יוצג במסך המשחק במקום המספר. אפשר להגדיר מראש גם למי שעוד לא התקשר. השמות נשמרים בדפדפן שלכם, וחוזרים גם במשחקים הבאים.</p>
       <form class="add row" id="addName">
         <input name="phone" type="tel" placeholder="מספר טלפון" required>
         <input name="name" placeholder="שם" required maxlength="30">
@@ -105,6 +107,11 @@
         <thead><tr><th>מצב</th><th>טלפון</th><th>שם</th><th></th></tr></thead>
         <tbody id="namesBody"></tbody>
       </table>
+      <div class="files">
+        <p class="hint">השמות שמורים רק בדפדפן הזה. כדי להעביר אותם למחשב אחר, או כגיבוי, שומרים אותם לקובץ.</p>
+        <button class="ghost" id="exportNames">⬇ שמירת השמות לקובץ</button>
+        <button class="ghost" id="importNames">⬆ טעינת שמות מקובץ</button>
+      </div>
     </section>
 
     <!-- שאלות -->
@@ -117,6 +124,11 @@
         <button class="gold" id="addQuiz">➕ שאלת חידון</button>
         <button id="addPoll">➕ סקר</button>
       </div>
+      <div class="files">
+        <p class="hint">השאלות שמורות רק בדפדפן הזה. כדי להעביר אותן למחשב אחר, או כגיבוי, שומרים אותן לקובץ.</p>
+        <button class="ghost" id="exportQ">⬇ שמירת השאלות לקובץ</button>
+        <button class="ghost" id="importQ">⬆ טעינת שאלות מקובץ</button>
+      </div>
     </section>
   </main>
 
@@ -126,18 +138,30 @@
     <span class="status" id="saveStatus"></span>
   </div>
   <div class="toast" id="toast"></div>
+  <input type="file" id="filePick" accept=".json,application/json" hidden>
 
   <script src="/socket.io/socket.io.js"></script>
+  <script src="session.js"></script>
   <script>
     const $ = id => document.getElementById(id);
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2500); }
-    async function api(method, url, body) {
-      const r = await fetch('/api' + url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
-      const j = await r.json().catch(() => ({ ok: false, error: 'שגיאת שרת' }));
-      if (!j.ok) throw new Error(j.error || 'שגיאה');
-      return j;
+    let state = null;
+
+    // בחירת קובץ JSON מהמחשב
+    function pickJson() {
+      return new Promise((resolve, reject) => {
+        const input = $('filePick');
+        input.value = '';
+        input.onchange = async () => {
+          const f = input.files[0]; if (!f) return;
+          try { resolve(JSON.parse((await f.text()).replace(/^\ufeff/, ''))); }
+          catch { reject(new Error('הקובץ לא תקין')); }
+        };
+        input.click();
+      });
     }
+    const stamp = () => new Date().toISOString().slice(0, 10);
 
     // ---------- לשוניות ----------
     document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
@@ -148,9 +172,20 @@
 
     // ---------- שמות ----------
     let editing = false;
-    async function loadNames() {
+    // רשימה מאוחדת: מספרים עם שם שמור + מי שהתקשר למשחק הנוכחי
+    function namesList() {
+      const saved = Clicker.getNames();
+      const players = new Map(((state && state.players) || []).map(p => [p.phone, p]));
+      const phones = new Set([...Object.keys(saved), ...players.keys()]);
+      return [...phones].map(phone => {
+        const p = players.get(phone);
+        return { phone, name: saved[phone] || '', displayName: p ? p.name : saved[phone], inGame: !!p, connected: !!(p && p.connected) };
+      }).sort((a, b) => (b.connected - a.connected) || (b.inGame - a.inGame) || a.phone.localeCompare(b.phone));
+    }
+
+    function loadNames() {
       if (editing) return; // לא לדרוס שדה שמקלידים בו
-      const { names } = await api('GET', '/names');
+      const names = namesList();
       const body = $('namesBody');
       if (!names.length) { body.innerHTML = '<tr><td colspan="4" class="empty">עדיין אין מספרים. הוסיפו למעלה, או שהמשתתפים יופיעו כאן כשיתקשרו.</td></tr>'; return; }
       body.innerHTML = names.map(n => {
@@ -166,7 +201,7 @@
       const tr = e.target.closest('tr'); if (!tr || e.target.tagName !== 'INPUT') return;
       const name = e.target.value.trim();
       if (name && name !== e.target.defaultValue) {
-        try { await api('POST', '/names', { phone: tr.dataset.phone, name }); toast('השם נשמר ✓'); } catch (err) { toast(err.message); }
+        try { await Clicker.setName(tr.dataset.phone, name); toast('השם נשמר ✓'); } catch (err) { toast(err.message); }
       }
       loadNames();
     });
@@ -175,29 +210,39 @@
       if (!e.target.classList.contains('del')) return;
       const phone = e.target.closest('tr').dataset.phone;
       if (!confirm(`למחוק את השם של ${phone}?`)) return;
-      try { await api('DELETE', '/names/' + encodeURIComponent(phone)); loadNames(); } catch (err) { toast(err.message); }
+      try { await Clicker.deleteName(phone); loadNames(); } catch (err) { toast(err.message); }
     });
     $('addName').addEventListener('submit', async e => {
       e.preventDefault();
       const f = e.target;
       try {
-        await api('POST', '/names', { phone: f.phone.value, name: f.name.value });
+        await Clicker.setName(f.phone.value, f.name.value);
         f.reset(); f.phone.focus(); toast('נוסף ✓'); loadNames();
       } catch (err) { toast(err.message); }
     });
 
     // עדכון חי כשמשתתפים מתחברים
     let namesTimer;
-    io().on('state', () => { clearTimeout(namesTimer); namesTimer = setTimeout(loadNames, 300); });
+    Clicker.socket.on('state', s => { state = s; phase = s.phase; clearTimeout(namesTimer); namesTimer = setTimeout(loadNames, 300); });
+
+    $('exportNames').onclick = () => Clicker.download(`names-${stamp()}.json`, JSON.stringify(Clicker.getNames(), null, 2), 'application/json');
+    $('importNames').onclick = async () => {
+      try {
+        const loaded = await pickJson();
+        if (!loaded || typeof loaded !== 'object' || Array.isArray(loaded)) throw new Error('זה לא קובץ שמות');
+        const n = Object.keys(loaded).length;
+        if (!confirm(`להוסיף ${n} שמות מהקובץ? שמות קיימים לאותם מספרים יוחלפו`)) return;
+        await Clicker.replaceNames({ ...Clicker.getNames(), ...loaded });
+        toast('השמות נטענו ✓'); loadNames();
+      } catch (err) { toast(err.message); }
+    };
 
     // ---------- שאלות ----------
     let data = null, saved = '', phase = 'lobby';
     const blank = type => ({ type, text: '', options: ['', '', '', ''], ...(type === 'quiz' ? { correct: 1 } : {}), time: 20 });
 
-    async function loadQuestions() {
-      const j = await api('GET', '/questions');
-      phase = j.phase;
-      data = j.data;
+    function loadQuestions() {
+      data = JSON.parse(JSON.stringify(Clicker.getQuestions() || Clicker.defaults().questions || { title: 'חידון', questions: [] }));
       data.questions = data.questions.map(q => ({ ...q, options: [...q.options, '', '', ''].slice(0, 4) }));
       saved = JSON.stringify(data);
       renderQuestions();
@@ -287,8 +332,8 @@
         return q.type === 'quiz' ? { type: 'quiz', text: q.text, options, correct, time: q.time } : { type: 'poll', text: q.text, options, time: q.time };
       }) };
       try {
-        const j = await api('PUT', '/questions', payload);
-        await loadQuestions();
+        const j = await Clicker.saveQuestions(payload);
+        loadQuestions();
         $('saveStatus').textContent = j.applied ? '✓ נשמר – השאלות מעודכנות במשחק' : '✓ נשמר – משחק פעיל עכשיו, השאלות ייכנסו לתוקף כשתלחצו "משחק חדש"';
         $('saveStatus').className = 'status ok';
       } catch (err) {
@@ -299,8 +344,23 @@
     $('undoQ').onclick = () => { if (!dirty() || confirm('לבטל את כל השינויים שלא נשמרו?')) { data = JSON.parse(saved); renderQuestions(); $('saveStatus').textContent = ''; } };
     addEventListener('beforeunload', e => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });
 
-    loadNames();
-    loadQuestions();
+    $('exportQ').onclick = () => {
+      if (dirty() && !confirm('יש שינויים שלא נשמרו. לשמור לקובץ את הגרסה האחרונה שנשמרה?')) return;
+      Clicker.download(`questions-${stamp()}.json`, JSON.stringify(Clicker.getQuestions(), null, 2), 'application/json');
+    };
+    $('importQ').onclick = async () => {
+      try {
+        const loaded = await pickJson();
+        const list = Array.isArray(loaded) ? loaded : loaded && loaded.questions;
+        if (!Array.isArray(list)) throw new Error('זה לא קובץ שאלות');
+        if (dirty() && !confirm('לטעון שאלות מהקובץ במקום השאלות שעל המסך?')) return;
+        data = { title: (loaded && loaded.title) || data.title, questions: list.map(q => ({ ...q, options: [...(q.options || []), '', '', ''].slice(0, 4) })) };
+        renderQuestions();
+        toast('השאלות נטענו. לחצו "שמור שאלות" כדי לשמור אותן');
+      } catch (err) { toast(err.message); }
+    };
+
+    Clicker.onReady(() => { loadNames(); if (!dirty()) loadQuestions(); });
   </script>
 </body>
 </html>

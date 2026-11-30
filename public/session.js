@@ -1,0 +1,169 @@
+// חיבור לשרת, קוד כניסה, ושמירת הנתונים של המנחה בדפדפן שלו.
+// משותף למסך המשחק, למסך הניהול ולסימולציה.
+//
+// מה נשמר בדפדפן (localStorage):
+//   clicker.key        קוד הכניסה
+//   clicker.hostId     מזהה הדפדפן הזה (כך השרת יודע שזה אותו מנחה)
+//   clicker.questions  השאלות של המנחה
+//   clicker.names      השמות שהמנחה נתן למספרי טלפון
+(function () {
+  const LS = {
+    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } },
+    json(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  };
+
+  // קוד כניסה מהקישור (host.html?key=...) נשמר, ומוסר משורת הכתובת
+  const url = new URL(location.href);
+  if (url.searchParams.get('key')) {
+    LS.set('clicker.key', url.searchParams.get('key'));
+    url.searchParams.delete('key');
+    history.replaceState(null, '', url);
+  }
+  let hostId = LS.get('clicker.hostId');
+  if (!hostId) {
+    hostId = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    LS.set('clicker.hostId', hostId);
+  }
+
+  const socket = io({ auth: cb => cb({ key: LS.get('clicker.key') || '', hostId }) });
+
+  // ---------- שער: קוד כניסה / המשחק תפוס ----------
+  const css = `
+    #gate { position: fixed; inset: 0; z-index: 1000; display: none; place-items: center; padding: 16px;
+      background: radial-gradient(ellipse at top, #4a0a18, #1a030b 65%); font-family: "Rubik", "Segoe UI", Arial, sans-serif; color: #fff8ec; }
+    #gate.show { display: grid; }
+    #gate .box { max-width: 460px; width: 100%; text-align: center; background: #2b0812; border: 1px solid rgba(255, 201, 40, .35);
+      border-radius: 18px; padding: 28px 24px; box-shadow: 0 20px 60px #000a; }
+    #gate h2 { margin: 0 0 10px; color: #ffcf3f; font-size: 1.6rem; }
+    #gate p { margin: 0 0 18px; color: #d9b99a; line-height: 1.5; }
+    #gate form { display: flex; gap: 8px; }
+    #gate input { flex: 1; min-width: 0; font: inherit; font-size: 1.1rem; color: #fff8ec; background: #1d040b; border: 1px solid rgba(255, 220, 150, .3);
+      border-radius: 10px; padding: 10px 12px; text-align: center; }
+    #gate button { font: inherit; font-weight: 700; cursor: pointer; border-radius: 10px; padding: 10px 18px; border: 1px solid #fff3b0;
+      background: linear-gradient(180deg, #fff3b0, #ffc928 50%, #d99a00); color: #3a1300; }
+    #gate .err { color: #ff8a8a; margin-top: 12px; min-height: 1.2em; }
+  `;
+  const gate = document.createElement('div');
+  gate.id = 'gate';
+  gate.innerHTML = `<style>${css}</style><div class="box"><h2></h2><p></p>
+    <form><input type="password" placeholder="קוד כניסה" autocomplete="current-password"><button type="submit">כניסה</button></form>
+    <div class="err"></div></div>`;
+  const ready = fn => (document.body ? fn() : addEventListener('DOMContentLoaded', fn));
+  ready(() => document.body.appendChild(gate));
+
+  let retryTimer = null;
+  function showGate(status) {
+    clearTimeout(retryTimer);
+    const texts = {
+      auth: ['כניסה למשחק', 'הכניסו את קוד הכניסה שקיבלתם.'],
+      busy: ['המשחק תפוס כרגע', 'מנחה אחר מפעיל עכשיו משחק. אפשר להפעיל משחק רק כשהוא מסיים. המסך ינסה שוב לבד כל 15 שניות.'],
+      taken: ['המשחק עבר למנחה אחר', 'מנחה אחר נכנס למשחק אחרי שהמשחק שלך היה לא פעיל. המסך ינסה שוב לבד כל 15 שניות.'],
+      closed: ['הכניסה סגורה', 'לא הוגדר קוד כניסה בשרת. פנו למי ששלח לכם את הקישור.'],
+    }[status] || ['אין חיבור', ''];
+    ready(() => {
+      gate.querySelector('h2').textContent = texts[0];
+      gate.querySelector('p').textContent = texts[1];
+      gate.querySelector('form').style.display = status === 'auth' ? '' : 'none';
+      gate.querySelector('.err').textContent = status === 'auth' && LS.get('clicker.key') ? 'הקוד לא נכון' : '';
+      gate.classList.add('show');
+      if (status === 'auth') gate.querySelector('input').focus();
+    });
+    if (status === 'busy' || status === 'taken') retryTimer = setTimeout(() => socket.connect(), 15000);
+  }
+  gate.addEventListener('submit', e => {
+    e.preventDefault();
+    const v = gate.querySelector('input').value.trim();
+    if (!v) return;
+    LS.set('clicker.key', v);
+    gate.querySelector('.err').textContent = '';
+    socket.connect();
+  });
+  socket.on('gate', d => showGate(d.status));
+
+  // ---------- נתוני המנחה ----------
+  const store = {
+    questions: () => LS.json('clicker.questions'),
+    names: () => LS.json('clicker.names') || {},
+  };
+
+  let defaults = { questions: null, names: null };
+  const readyCbs = [];
+  socket.on('welcome', d => {
+    clearTimeout(retryTimer);
+    gate.classList.remove('show');
+    defaults = d.defaults || defaults;
+    // פעם ראשונה בדפדפן הזה: מתחילים מהשאלות (והשמות) שמגיעים עם הפרויקט
+    if (!store.questions() && defaults.questions) LS.set('clicker.questions', JSON.stringify(defaults.questions));
+    if (!LS.get('clicker.names') && defaults.names) LS.set('clicker.names', JSON.stringify(defaults.names));
+    send('sync', { questions: store.questions(), names: store.names() })
+      .catch(err => toastLike('השאלות השמורות לא תקינות: ' + err.message))
+      .finally(() => readyCbs.forEach(fn => fn(d)));
+  });
+
+  function toastLike(msg) { if (window.toast) window.toast(msg); else console.warn(msg); }
+
+  function send(action, data) {
+    return new Promise((resolve, reject) => {
+      socket.timeout(10000).emit('host', { action, data }, (err, res) => {
+        if (err) return reject(new Error('אין תשובה מהשרת'));
+        if (!res || !res.ok) return reject(new Error((res && res.error) || 'שגיאה'));
+        resolve(res);
+      });
+    });
+  }
+
+  // 972-52-1234567 / 052-1234567 -> 0521234567 (כמו בשרת)
+  function normalizePhone(phone) {
+    let d = String(phone || '').replace(/[^0-9]/g, '');
+    if (d.startsWith('972')) d = '0' + d.slice(3);
+    return d;
+  }
+
+  function saveNames(names) {
+    LS.set('clicker.names', JSON.stringify(names));
+    return send('setNames', { names });
+  }
+
+  function download(fileName, content, type) {
+    const blob = new Blob([content], { type: type || 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+
+  // השרת החינמי נרדם אחרי 15 דקות בלי פניות. כל עוד מסך פתוח – מעירים אותו
+  setInterval(() => { fetch('/ping', { cache: 'no-store' }).catch(() => {}); }, 4 * 60 * 1000);
+
+  window.Clicker = {
+    socket,
+    send,
+    onReady: fn => readyCbs.push(fn),
+    defaults: () => defaults,
+    getQuestions: store.questions,
+    async saveQuestions(data) {
+      const res = await send('setQuestions', { questions: data }); // השרת בודק שהשאלות תקינות
+      LS.set('clicker.questions', JSON.stringify(data));
+      return res;
+    },
+    getNames: store.names,
+    setName(phone, name) {
+      phone = normalizePhone(phone);
+      name = String(name || '').trim().slice(0, 30);
+      if (!phone || !name) return Promise.reject(new Error('צריך מספר טלפון ושם'));
+      const names = store.names();
+      names[phone] = name;
+      return saveNames(names);
+    },
+    deleteName(phone) {
+      const names = store.names();
+      delete names[normalizePhone(phone)];
+      return saveNames(names);
+    },
+    replaceNames: saveNames,
+    download,
+  };
+})();

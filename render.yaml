@@ -1,0 +1,12 @@
+# הגדרות לשרת ב-Render (מסלול חינמי)
+services:
+  - type: web
+    name: phone-clicker-game
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /ping
+    envVars:
+      - key: ACCESS_KEY   # קוד הכניסה למנחים. Render יבקש לכתוב אותו בהקמה
+        sync: false

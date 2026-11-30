@@ -52,6 +52,7 @@
   <details><summary>יומן פניות</summary><pre id="log"></pre></details>
 
   <script src="/socket.io/socket.io.js"></script>
+  <script src="session.js"></script>
   <script>
     const $ = id => document.getElementById(id);
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -59,7 +60,7 @@
     let state = null;
     let nextId = 1;
 
-    io().on('state', s => { state = s; renderNow(); renderGrid(); });
+    Clicker.socket.on('state', s => { state = s; renderNow(); renderGrid(); });
 
     function renderNow() {
       if (!state) return;
