@@ -1,0 +1,5 @@
+node_modules/
+*.log
+# נתונים אישיים: מספרי טלפון ותוצאות
+results/
+names.json

@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>מסך המשחק</title>
+  <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&family=Suez+One&display=swap">
+  <link rel="stylesheet" href="host.css">
+</head>
+<body>
+  <!-- רקע: קרני אור וניצוצות -->
+  <div class="rays"></div>
+  <div class="vignette"></div>
+  <canvas id="fx"></canvas>
+
+  <svg width="0" height="0" style="position:absolute">
+    <defs>
+      <symbol id="crown" viewBox="0 0 64 48">
+        <path d="M4 14l14 12 14-22 14 22 14-12-6 30H10z" fill="url(#goldGrad)" stroke="#7a4a00" stroke-width="2" stroke-linejoin="round"/>
+        <circle cx="4" cy="14" r="4" fill="#ffe58a"/><circle cx="32" cy="4" r="4" fill="#ffe58a"/><circle cx="60" cy="14" r="4" fill="#ffe58a"/>
+        <circle cx="32" cy="32" r="4" fill="#d7263d"/><circle cx="20" cy="35" r="2.6" fill="#d7263d"/><circle cx="44" cy="35" r="2.6" fill="#d7263d"/>
+      </symbol>
+      <linearGradient id="goldGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#fff3b0"/><stop offset=".45" stop-color="#ffc928"/><stop offset="1" stop-color="#b8740a"/>
+      </linearGradient>
+      <radialGradient id="markBg" cx=".4" cy=".3" r=".8">
+        <stop offset="0" stop-color="#8e1024"/><stop offset=".7" stop-color="#3d0712"/><stop offset="1" stop-color="#1c0208"/>
+      </radialGradient>
+      <radialGradient id="hotKey" cx=".35" cy=".3" r=".9">
+        <stop offset="0" stop-color="#ff9aa8"/><stop offset=".5" stop-color="#e0213f"/><stop offset="1" stop-color="#7a0014"/>
+      </radialGradient>
+      <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+        <feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+      <!-- הלוגו: מדליון זהב עם לוח מקשים, ומקש אחד "זוכה" שזוהר -->
+      <symbol id="logo-mark" viewBox="0 0 120 120">
+        <circle cx="60" cy="60" r="56" fill="url(#markBg)" stroke="url(#goldGrad)" stroke-width="4"/>
+        <circle cx="60" cy="60" r="47" fill="none" stroke="#ffc928" stroke-opacity=".55" stroke-width="1.5" stroke-dasharray="1.5 4.2"/>
+        <g fill="url(#goldGrad)">
+          <rect x="31" y="31" width="16" height="16" rx="4"/><rect x="52" y="31" width="16" height="16" rx="4"/><rect x="73" y="31" width="16" height="16" rx="4"/>
+          <rect x="31" y="52" width="16" height="16" rx="4"/><rect x="73" y="52" width="16" height="16" rx="4"/>
+          <rect x="31" y="73" width="16" height="16" rx="4"/><rect x="52" y="73" width="16" height="16" rx="4"/><rect x="73" y="73" width="16" height="16" rx="4"/>
+        </g>
+        <g filter="url(#glow)">
+          <rect x="49" y="49" width="22" height="22" rx="5" fill="url(#hotKey)" stroke="#fff3b0" stroke-width="2"/>
+          <path d="M60 41v-5M60 84v-5M41 60h-5M84 60h-5" stroke="#fff3b0" stroke-width="2" stroke-linecap="round"/>
+        </g>
+      </symbol>
+      <symbol id="hourglass" viewBox="0 0 60 90">
+        <rect x="7" y="8" width="3" height="74" rx="1.5" fill="url(#goldGrad)"/>
+        <rect x="50" y="8" width="3" height="74" rx="1.5" fill="url(#goldGrad)"/>
+        <path d="M13 8 C13 30 27 38 27 45 C27 52 13 60 13 82 L47 82 C47 60 33 52 33 45 C33 38 47 30 47 8 Z" fill="rgba(255,240,210,.10)" stroke="#ffe9a8" stroke-width="2"/>
+        <path d="M15 81 C17 71 24 65 30 63 C36 65 43 71 45 81 Z" fill="#ffc928"/>
+        <rect x="4" y="2" width="52" height="7" rx="3.5" fill="url(#goldGrad)"/>
+        <rect x="4" y="81" width="52" height="7" rx="3.5" fill="url(#goldGrad)"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <header class="topbar">
+    <div class="brand"><svg class="mark-sm"><use href="#logo-mark"/></svg><span class="brand-name gold-text" data-brand>המקש הזוכה</span></div>
+    <div class="progress" id="progress"></div>
+    <div class="dial">חייגו <b id="phoneSmall"></b></div>
+  </header>
+
+  <main id="stage">
+    <!-- מסך פתיחה -->
+    <section class="screen" id="screen-lobby">
+      <svg class="mark-big"><use href="#logo-mark"/></svg>
+      <div class="lobby-title gold-text shimmer" data-brand>חידון בקליק</div>
+      <div class="lobby-label">חייגו עכשיו והצטרפו למשחק</div>
+      <div class="phone gold-text shimmer" id="phoneBig"></div>
+      <div class="lobby-sub">הישארו על הקו · אל תנתקו!</div>
+      <div class="lobby-count"><span id="lobbyCount">0</span> מחוברים</div>
+      <ul class="players" id="lobbyPlayers"></ul>
+    </section>
+
+    <!-- הוראות המשחק -->
+    <section class="screen" id="screen-rules">
+      <h1 class="screen-title gold-text">איך משחקים?</h1>
+      <div class="rules">
+        <div class="rule">
+          <div class="rule-num">1</div>
+          <h2>איך עונים</h2>
+          <p>כשהשאלה מופיעה על המסך, הקישו בטלפון את מספר התשובה</p>
+          <div class="rule-keys"><span class="k">1</span><span class="k">2</span><span class="k">3</span><span class="k">4</span></div>
+          <p class="rule-note">הישארו על הקו לאורך כל המשחק</p>
+        </div>
+        <div class="rule">
+          <div class="rule-num">2</div>
+          <h2>חידון או סקר</h2>
+          <p><b>שאלת חידון:</b> יש תשובה נכונה אחת, ואפשר לענות פעם אחת בלבד</p>
+          <p><b>שאלת סקר:</b> אין תשובה נכונה, ואפשר לשנות את התשובה עד שהזמן נגמר</p>
+        </div>
+        <div class="rule">
+          <div class="rule-num">3</div>
+          <h2>הניקוד</h2>
+          <p>תשובה נכונה מזכה ב־<b class="pts" id="rulesMax">1000</b> עד <b class="pts" id="rulesMin">500</b> נקודות</p>
+          <p><b>ככל שעונים מהר יותר, מקבלים יותר נקודות!</b></p>
+          <p class="rule-note">תשובה שגויה, סקר או בלי תשובה: 0 נקודות</p>
+        </div>
+      </div>
+      <div class="rules-foot">אחרי כל שאלה נראה את לוח הניקוד · ובסוף נכריז על המנצחים 🏆</div>
+    </section>
+
+    <!-- מוכנים? התחלנו! -->
+    <section class="screen" id="screen-ready">
+      <div class="ready-q">מוכנים?</div>
+      <div class="ready-go gold-text shimmer">התחלנו!!!</div>
+      <div class="ready-sub">השאלה הראשונה בדרך...</div>
+    </section>
+
+    <!-- שאלה -->
+    <section class="screen" id="screen-question">
+      <div class="q-meta">
+        <span class="badge" id="qType"></span>
+        <div class="timer" id="timerBox">
+          <svg viewBox="0 0 100 100"><circle class="track" cx="50" cy="50" r="44"/><circle class="ring" id="timerRing" cx="50" cy="50" r="44"/></svg>
+          <span id="timerText">0</span>
+          <svg class="timer-hg" id="timerHg"><use href="#hourglass"/></svg>
+        </div>
+        <div class="answered" id="answeredBox"><b id="answeredCount">0</b><span>ענו מתוך <span id="answeredOf">0</span></span></div>
+      </div>
+      <h1 class="q-text" id="qText"></h1>
+      <div class="ornament"><span></span><i></i><span></span></div>
+      <div class="status-line" id="statusLine"></div>
+      <div class="options" id="options"></div>
+      <div class="chart" id="chart"></div>
+    </section>
+
+    <!-- לוח ניקוד -->
+    <section class="screen" id="screen-leaderboard">
+      <h1 class="screen-title gold-text">לוח הניקוד</h1>
+      <ol class="board" id="board"></ol>
+    </section>
+
+    <!-- מסך סיום -->
+    <section class="screen" id="screen-ended">
+      <h1 class="screen-title gold-text shimmer">המנצחים</h1>
+      <div class="podium" id="podium"></div>
+      <div class="saved" id="savedCsv"></div>
+    </section>
+  </main>
+
+  <footer class="controls" id="controls">
+    <button data-action="start" class="primary">▶ התחל</button>
+    <button data-action="reveal">חשוף תשובה</button>
+    <button data-action="leaderboard">לוח ניקוד</button>
+    <button data-action="next" class="primary">שאלה הבאה ◀</button>
+    <button data-action="pause" id="pauseBtn">⏸ השהה</button>
+    <button data-action="end" class="danger">סיים</button>
+    <button data-action="reset" class="ghost">משחק חדש</button>
+    <span class="spacer"></span>
+    <button id="fullBtn" class="ghost" title="מסך מלא (F)">⛶ מסך מלא</button>
+    <button id="soundBtn" class="ghost" title="צלילים">🔊</button>
+    <input type="range" id="volume" min="0" max="100" value="70" title="עוצמה">
+    <a class="ghost btn" href="admin.html" target="clicker-admin">⚙ ניהול</a>
+    <span class="conn" id="conn">מתחבר...</span>
+  </footer>
+
+  <!-- שמות של מי שענה – עולים באוויר -->
+  <div id="floaters"></div>
+
+  <div class="sound-hint" id="soundHint">לחצו בכל מקום כדי להפעיל צלילים 🔊</div>
+  <div class="toast" id="toast"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="sound.js"></script>
+  <script src="fx.js"></script>
+  <script src="host.js"></script>
+</body>
+</html>

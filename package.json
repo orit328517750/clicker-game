@@ -1,0 +1,14 @@
+{
+  "name": "phone-clicker-game",
+  "version": "1.0.0",
+  "description": "משחק קליקרים טלפוני דרך ימות המשיח",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "make-audio": "node tools/make-audio.js"
+  },
+  "dependencies": {
+    "express": "^4.22.3",
+    "socket.io": "^4.8.4"
+  }
+}

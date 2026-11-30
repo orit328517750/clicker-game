@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>סימולציית משתתפים</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root { --bg: #f4f3fb; --card: #fff; --text: #1d1b33; --muted: #6b6890; --line: #e1dff0; --accent: #5b3fd6; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #15132a; --card: #221f40; --text: #f1f0fa; --muted: #a9a5cc; --line: #34305e; --accent: #9f8bff; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; background: var(--bg); color: var(--text); padding: 16px; }
+    h1 { margin: 0 0 4px; font-size: 1.5rem; }
+    .sub { color: var(--muted); margin: 0 0 14px; }
+    .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+    button { font: inherit; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    button:hover { filter: brightness(1.1); }
+    input { font: inherit; width: 70px; padding: 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+    .now { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+    .now b { color: var(--accent); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+    .p { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+    .p.off { opacity: .5; }
+    .p .hd { display: flex; justify-content: space-between; font-weight: 700; }
+    .p .ph { color: var(--muted); font-size: .85rem; direction: ltr; }
+    .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0; }
+    .keys button { font-size: 1.2rem; font-weight: 800; padding: 8px 0; }
+    .keys button:nth-child(1) { background: #e74c5f; color: #fff; } .keys button:nth-child(2) { background: #2f80ed; color: #fff; }
+    .keys button:nth-child(3) { background: #f2a93b; color: #fff; } .keys button:nth-child(4) { background: #27ae60; color: #fff; }
+    .row { display: flex; gap: 6px; }
+    .row button { flex: 1; font-size: .85rem; padding: 5px; }
+    .resp { font-size: .85rem; color: var(--muted); margin-top: 6px; min-height: 2.4em; }
+    .resp b { color: var(--text); }
+    details { margin-top: 12px; } pre { white-space: pre-wrap; word-break: break-all; font-size: .8rem; background: var(--card); border: 1px solid var(--line); padding: 10px; border-radius: 8px; max-height: 300px; overflow: auto; direction: ltr; text-align: left; }
+  </style>
+</head>
+<body>
+  <h1>סימולציית משתתפים</h1>
+  <p class="sub">כל משתתף וירטואלי שולח לשרת בדיוק את מה שימות המשיח שולחת (ApiPhone, ApiCallId, k1, k2...). פתחו את <a href="/host.html" target="_blank">מסך המנחה</a> בחלון נוסף.</p>
+
+  <div class="bar">
+    <label>מספר משתתפים: <input type="number" id="n" value="8" min="1" max="25"></label>
+    <button class="primary" id="add">חייגו</button>
+    <button id="randAll">כולם עונים אקראית</button>
+    <button id="hangAll">נתקו את כולם</button>
+  </div>
+
+  <div class="now" id="now">טוען מצב...</div>
+  <div class="grid" id="grid"></div>
+
+  <details><summary>יומן פניות</summary><pre id="log"></pre></details>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const players = [];
+    let state = null;
+    let nextId = 1;
+
+    io().on('state', s => { state = s; renderNow(); renderGrid(); });
+
+    function renderNow() {
+      if (!state) return;
+      const names = { lobby: 'מסך פתיחה', rules: 'הוראות המשחק', ready: 'מוכנים?', open: 'שאלה פתוחה', closed: 'הזמן הסתיים', reveal: 'חשיפה', leaderboard: 'לוח ניקוד', ended: 'המשחק הסתיים' };
+      let html = `שלב: <b>${names[state.phase]}</b>`;
+      if (state.question) html += ` · שאלה ${state.qIndex + 1}: ${esc(state.question.text)} (${state.question.type === 'poll' ? 'סקר' : 'חידון'}) · ענו ${state.answeredCount}`;
+      $('now').innerHTML = html;
+    }
+
+    // ---- משתתף וירטואלי שמתנהג כמו שיחה בימות המשיח ----
+    function newPlayer() {
+      const id = nextId++;
+      const phone = '05' + String(20000000 + Math.floor(Math.random() * 79999999)).slice(0, 8);
+      const p = { id, phone, callId: 'sim-' + Date.now() + '-' + id, params: null, pending: null, resp: '', connected: false };
+      players.push(p);
+      return p;
+    }
+
+    async function request(p, extra) {
+      const params = { ...p.params, ...extra };
+      const qs = new URLSearchParams(params).toString();
+      const r = await fetch('/yemot?' + qs);
+      const text = await r.text();
+      log(`${p.phone} → ${JSON.stringify(extra)}\n   ← ${text}`);
+      return text;
+    }
+
+    function parseReply(p, text) {
+      const m = /read=(.*)=([^,=]+),/.exec(text);
+      const msgPart = m ? m[1] : (/id_list_message=([^&]*)/.exec(text) || [])[1] || '';
+      p.resp = msgPart.split('.').map(x => x
+        .replace(/^t-/, '')
+        .replace(/^f-(.*)$/, '🔊 קובץ $1')
+        .replace(/^m-1006$/, '🔔 ביפ')).join(' · ');
+      p.pending = m ? m[2] : null;
+      if (!m) p.connected = false; // השרת ניתק (למשל המשחק מלא)
+    }
+
+    async function dial(p) {
+      p.params = { ApiCallId: p.callId, ApiPhone: p.phone, ApiDID: '0772264485', ApiRealDID: '0772264485', ApiExtension: '/1', ApiTime: Math.floor(Date.now() / 1000) };
+      p.connected = true;
+      parseReply(p, await request(p, {}));
+      renderGrid();
+    }
+
+    async function press(p, key) {
+      if (!p.connected || !p.pending) return;
+      p.params[p.pending] = key; // ימות מוסיפה את הנתון לנתונים הקודמים
+      parseReply(p, await request(p, {}));
+      renderGrid();
+    }
+
+    async function hangup(p) {
+      if (!p.connected) return;
+      p.connected = false;
+      await request(p, { hangup: 'yes', ApiHangupExtension: '/1' });
+      p.resp = 'ניתק';
+      p.pending = null;
+      renderGrid();
+    }
+
+    function nameOf(p) {
+      const sp = state && state.players.find(x => x.phone === p.phone);
+      return sp ? sp.name : 'משתתף ' + p.id;
+    }
+
+    function renderGrid() {
+      $('grid').innerHTML = players.map(p => `
+        <div class="p ${p.connected ? '' : 'off'}" data-id="${p.id}">
+          <div class="hd"><span>${esc(nameOf(p))}</span><span class="ph">${p.phone}</span></div>
+          <div class="keys">${[1, 2, 3, 4].map(k => `<button data-k="${k}">${k}</button>`).join('')}</div>
+          <div class="row">
+            <button data-act="empty">פג זמן (בלי הקשה)</button>
+            <button data-act="${p.connected ? 'hang' : 'dial'}">${p.connected ? 'נתק' : 'חייג'}</button>
+          </div>
+          <div class="resp">שמע: <b>${esc(p.resp)}</b></div>
+        </div>`).join('');
+    }
+
+    $('grid').addEventListener('click', e => {
+      const card = e.target.closest('.p');
+      if (!card || e.target.tagName !== 'BUTTON') return;
+      const p = players.find(x => x.id === Number(card.dataset.id));
+      if (e.target.dataset.k) press(p, e.target.dataset.k);
+      else if (e.target.dataset.act === 'empty') press(p, 'None');
+      else if (e.target.dataset.act === 'hang') hangup(p);
+      else if (e.target.dataset.act === 'dial') dial(p);
+    });
+
+    $('add').onclick = async () => {
+      const n = Math.max(1, Math.min(25, Number($('n').value) || 1));
+      for (let i = 0; i < n; i++) dial(newPlayer());
+    };
+
+    $('randAll').onclick = () => {
+      const q = state && state.question;
+      const nOpts = q ? q.options.length : 4;
+      const spread = q ? Math.min(q.time * 1000 * 0.8, 8000) : 3000;
+      for (const p of players) {
+        if (!p.connected) continue;
+        const key = 1 + Math.floor(Math.random() * nOpts);
+        setTimeout(() => press(p, String(key)), Math.random() * spread);
+      }
+    };
+
+    $('hangAll').onclick = () => players.forEach(hangup);
+
+    function log(line) {
+      const el = $('log');
+      el.textContent = (line + '\n' + el.textContent).slice(0, 20000);
+    }
+  </script>
+</body>
+</html>

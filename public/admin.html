@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ניהול המשחק</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&family=Suez+One&display=swap">
+  <style>
+    :root {
+      --bg: #1a030b; --panel: #2b0812; --panel2: #3a0c19; --line: rgba(255, 201, 40, .25);
+      --text: #fff8ec; --muted: #d9b99a; --gold: #ffcf3f; --gold-d: #c98a00; --red: #e0213f; --good: #5be37d;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Rubik", "Segoe UI", Arial, sans-serif; color: var(--text); background: radial-gradient(ellipse at top, #4a0a18, var(--bg) 60%); background-color: var(--bg); min-height: 100vh; }
+    header { display: flex; align-items: center; gap: 16px; padding: 16px 24px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+    h1 { margin: 0; font-family: "Suez One", serif; font-weight: 400; font-size: 1.8rem; background: linear-gradient(180deg, #fff3b0, #ffc928 50%, #b8740a); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    header a { color: var(--gold); margin-inline-start: auto; }
+    .tabs { display: flex; gap: 6px; padding: 14px 24px 0; }
+    .tab { font: inherit; font-weight: 700; padding: 10px 20px; border-radius: 12px 12px 0 0; border: 1px solid var(--line); border-bottom: 0; background: transparent; color: var(--muted); cursor: pointer; }
+    .tab.active { background: var(--panel); color: var(--gold); }
+    main { padding: 0 24px 120px; }
+    .pane { display: none; background: var(--panel); border: 1px solid var(--line); border-radius: 0 14px 14px 14px; padding: 20px; max-width: 1000px; }
+    .pane.active { display: block; }
+    h2 { margin: 0 0 6px; font-size: 1.3rem; color: var(--gold); }
+    .hint { color: var(--muted); margin: 0 0 16px; font-size: .95rem; }
+    input, textarea, select { font: inherit; color: var(--text); background: #1d040b; border: 1px solid rgba(255, 220, 150, .25); border-radius: 10px; padding: 9px 12px; }
+    input:focus, textarea:focus, select:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
+    button { font: inherit; font-weight: 700; cursor: pointer; border-radius: 10px; padding: 9px 16px; border: 1px solid rgba(255, 200, 80, .3); background: linear-gradient(180deg, #7a1022, #4a0613); color: #fff; }
+    button:hover { filter: brightness(1.2); }
+    button.gold { background: linear-gradient(180deg, #fff3b0, #ffc928 50%, #d99a00); color: #3a1300; border-color: #fff3b0; }
+    button.ghost { background: transparent; }
+    button.small { padding: 5px 10px; font-size: .9rem; }
+    button.danger { background: linear-gradient(180deg, #e0213f, #8a0016); }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+
+    /* שמות */
+    .add { background: var(--panel2); border-radius: 12px; padding: 14px; margin-bottom: 16px; }
+    .add input[name=phone] { width: 170px; direction: ltr; text-align: right; }
+    .add input[name=name] { flex: 1; min-width: 160px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 8px 10px; text-align: right; border-bottom: 1px solid rgba(255, 200, 80, .12); }
+    th { color: var(--muted); font-weight: 500; font-size: .9rem; }
+    td.ph { direction: ltr; text-align: right; font-variant-numeric: tabular-nums; }
+    td input { width: 100%; }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #666; margin-inline-end: 6px; }
+    .dot.on { background: var(--good); box-shadow: 0 0 8px var(--good); }
+    .dot.in { background: var(--gold); }
+    .empty { color: var(--muted); padding: 20px; text-align: center; }
+
+    /* שאלות */
+    .title-row input { flex: 1; min-width: 200px; font-size: 1.1rem; }
+    .q { background: var(--panel2); border: 1px solid rgba(255, 200, 80, .18); border-radius: 14px; padding: 14px; margin: 14px 0; }
+    .q.poll { border-inline-start: 5px solid #d48a00; }
+    .q.quiz { border-inline-start: 5px solid var(--red); }
+    .q-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+    .q-num { font-weight: 900; color: var(--gold); min-width: 64px; }
+    .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+    .seg button { border: 0; border-radius: 0; background: transparent; color: var(--muted); padding: 6px 12px; }
+    .seg button.on { background: var(--gold); color: #3a1300; }
+    .q-head .time { width: 72px; text-align: center; }
+    .q-head .tools { margin-inline-start: auto; display: flex; gap: 4px; }
+    .q textarea { width: 100%; min-height: 56px; resize: vertical; font-size: 1.1rem; }
+    .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .opt { display: flex; align-items: center; gap: 8px; background: #1d040b; border-radius: 10px; padding: 4px 8px; border: 1px solid transparent; }
+    .opt.correct { border-color: var(--good); box-shadow: 0 0 10px rgba(91, 227, 125, .3); }
+    .opt .n { font-weight: 900; width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; background: var(--gold); color: #3a1300; flex: none; }
+    .opt input[type=text] { flex: 1; border: 0; background: transparent; padding: 7px 4px; }
+    .opt label { font-size: .8rem; color: var(--muted); display: flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
+    .q.poll .opt label { display: none; }
+    .add-q { display: flex; gap: 10px; margin-top: 10px; }
+
+    .savebar { position: fixed; bottom: 0; inset-inline: 0; padding: 12px 24px; background: rgba(20, 2, 8, .95); border-top: 1px solid var(--line); display: flex; gap: 14px; align-items: center; z-index: 5; }
+    .savebar.hide { display: none; }
+    .status { color: var(--muted); }
+    .status.err { color: #ff8a8a; font-weight: 700; }
+    .status.ok { color: var(--good); font-weight: 700; }
+    .toast { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); background: #000d; border: 1px solid var(--line); padding: 10px 18px; border-radius: 10px; opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 10; }
+    .toast.show { opacity: 1; }
+    @media (max-width: 700px) { .opts { grid-template-columns: 1fr; } header, main, .tabs { padding-inline: 16px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>👑 ניהול המשחק</h1>
+    <a href="host.html" target="clicker-host">למסך המשחק ←</a>
+  </header>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="names">👥 משתתפים ושמות</button>
+    <button class="tab" data-tab="questions">❓ שאלות וסקרים</button>
+  </div>
+
+  <main>
+    <!-- שמות -->
+    <section class="pane active" id="pane-names">
+      <h2>שמות למספרי טלפון</h2>
+      <p class="hint">השם יוצג במסך המשחק במקום המספר. אפשר להגדיר מראש גם למי שעוד לא התקשר. השמות נשמרים גם למשחקים הבאים.</p>
+      <form class="add row" id="addName">
+        <input name="phone" type="tel" placeholder="מספר טלפון" required>
+        <input name="name" placeholder="שם" required maxlength="30">
+        <button class="gold" type="submit">➕ הוסף</button>
+      </form>
+      <table>
+        <thead><tr><th>מצב</th><th>טלפון</th><th>שם</th><th></th></tr></thead>
+        <tbody id="namesBody"></tbody>
+      </table>
+    </section>
+
+    <!-- שאלות -->
+    <section class="pane" id="pane-questions">
+      <h2>שאלות וסקרים</h2>
+      <p class="hint">חידון: מסמנים את התשובה הנכונה, וזוכים בנקודות לפי מהירות. סקר: אין תשובה נכונה, והמשתתפים יכולים לשנות תשובה עד סוף הזמן. בין 2 ל-4 תשובות לכל שאלה.</p>
+      <div class="row title-row"><label for="qTitle">שם המשחק:</label><input id="qTitle" maxlength="60"></div>
+      <div id="qList"></div>
+      <div class="add-q">
+        <button class="gold" id="addQuiz">➕ שאלת חידון</button>
+        <button id="addPoll">➕ סקר</button>
+      </div>
+    </section>
+  </main>
+
+  <div class="savebar hide" id="saveBar">
+    <button class="gold" id="saveQ">💾 שמור שאלות</button>
+    <button class="ghost" id="undoQ">בטל שינויים</button>
+    <span class="status" id="saveStatus"></span>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2500); }
+    async function api(method, url, body) {
+      const r = await fetch('/api' + url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+      const j = await r.json().catch(() => ({ ok: false, error: 'שגיאת שרת' }));
+      if (!j.ok) throw new Error(j.error || 'שגיאה');
+      return j;
+    }
+
+    // ---------- לשוניות ----------
+    document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+      document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === t));
+      document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.id === 'pane-' + t.dataset.tab));
+      updateSaveBar();
+    });
+
+    // ---------- שמות ----------
+    let editing = false;
+    async function loadNames() {
+      if (editing) return; // לא לדרוס שדה שמקלידים בו
+      const { names } = await api('GET', '/names');
+      const body = $('namesBody');
+      if (!names.length) { body.innerHTML = '<tr><td colspan="4" class="empty">עדיין אין מספרים. הוסיפו למעלה, או שהמשתתפים יופיעו כאן כשיתקשרו.</td></tr>'; return; }
+      body.innerHTML = names.map(n => {
+        const st = n.connected ? '<span class="dot on"></span>מחובר' : n.inGame ? '<span class="dot in"></span>במשחק (ניתק)' : '<span class="dot"></span>לא התקשר';
+        return `<tr data-phone="${esc(n.phone)}"><td>${st}</td><td class="ph">${esc(n.phone)}</td>
+          <td><input value="${esc(n.name)}" placeholder="${esc(n.displayName || 'ללא שם')}" maxlength="30"></td>
+          <td>${n.name ? '<button class="small ghost del" title="מחק את השם">🗑</button>' : ''}</td></tr>`;
+      }).join('');
+    }
+    $('namesBody').addEventListener('focusin', () => { editing = true; });
+    $('namesBody').addEventListener('focusout', async e => {
+      editing = false;
+      const tr = e.target.closest('tr'); if (!tr || e.target.tagName !== 'INPUT') return;
+      const name = e.target.value.trim();
+      if (name && name !== e.target.defaultValue) {
+        try { await api('POST', '/names', { phone: tr.dataset.phone, name }); toast('השם נשמר ✓'); } catch (err) { toast(err.message); }
+      }
+      loadNames();
+    });
+    $('namesBody').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.target.blur(); });
+    $('namesBody').addEventListener('click', async e => {
+      if (!e.target.classList.contains('del')) return;
+      const phone = e.target.closest('tr').dataset.phone;
+      if (!confirm(`למחוק את השם של ${phone}?`)) return;
+      try { await api('DELETE', '/names/' + encodeURIComponent(phone)); loadNames(); } catch (err) { toast(err.message); }
+    });
+    $('addName').addEventListener('submit', async e => {
+      e.preventDefault();
+      const f = e.target;
+      try {
+        await api('POST', '/names', { phone: f.phone.value, name: f.name.value });
+        f.reset(); f.phone.focus(); toast('נוסף ✓'); loadNames();
+      } catch (err) { toast(err.message); }
+    });
+
+    // עדכון חי כשמשתתפים מתחברים
+    let namesTimer;
+    io().on('state', () => { clearTimeout(namesTimer); namesTimer = setTimeout(loadNames, 300); });
+
+    // ---------- שאלות ----------
+    let data = null, saved = '', phase = 'lobby';
+    const blank = type => ({ type, text: '', options: ['', '', '', ''], ...(type === 'quiz' ? { correct: 1 } : {}), time: 20 });
+
+    async function loadQuestions() {
+      const j = await api('GET', '/questions');
+      phase = j.phase;
+      data = j.data;
+      data.questions = data.questions.map(q => ({ ...q, options: [...q.options, '', '', ''].slice(0, 4) }));
+      saved = JSON.stringify(data);
+      renderQuestions();
+    }
+
+    function renderQuestions() {
+      $('qTitle').value = data.title || '';
+      $('qList').innerHTML = data.questions.map((q, i) => `
+        <div class="q ${q.type}" data-i="${i}">
+          <div class="q-head">
+            <span class="q-num">${q.type === 'quiz' ? '👑' : '📊'} ${i + 1}</span>
+            <span class="seg"><button data-type="quiz" class="${q.type === 'quiz' ? 'on' : ''}">חידון</button><button data-type="poll" class="${q.type === 'poll' ? 'on' : ''}">סקר</button></span>
+            <label>⏱ <input class="time" type="number" min="5" max="300" value="${q.time}"> שניות</label>
+            <span class="tools">
+              <button class="small ghost" data-act="up" title="למעלה" ${i === 0 ? 'disabled' : ''}>▲</button>
+              <button class="small ghost" data-act="down" title="למטה" ${i === data.questions.length - 1 ? 'disabled' : ''}>▼</button>
+              <button class="small ghost" data-act="dup" title="שכפל">⧉</button>
+              <button class="small danger" data-act="del" title="מחק">🗑</button>
+            </span>
+          </div>
+          <textarea placeholder="כתבו את השאלה...">${esc(q.text)}</textarea>
+          <div class="opts">${q.options.map((o, k) => `
+            <div class="opt ${q.type === 'quiz' && q.correct === k + 1 ? 'correct' : ''}">
+              <span class="n">${k + 1}</span>
+              <input type="text" value="${esc(o)}" placeholder="${k < 2 ? 'תשובה ' + (k + 1) : 'תשובה ' + (k + 1) + ' (רשות)'}" data-k="${k}">
+              <label><input type="radio" name="c${i}" value="${k + 1}" ${q.correct === k + 1 ? 'checked' : ''}> נכונה</label>
+            </div>`).join('')}
+          </div>
+        </div>`).join('');
+      updateSaveBar();
+    }
+
+    // קריאת השדות לתוך data
+    $('qList').addEventListener('input', e => {
+      const box = e.target.closest('.q'); if (!box) return;
+      const q = data.questions[box.dataset.i];
+      if (e.target.tagName === 'TEXTAREA') q.text = e.target.value;
+      else if (e.target.classList.contains('time')) q.time = Number(e.target.value);
+      else if (e.target.dataset.k !== undefined) q.options[e.target.dataset.k] = e.target.value;
+      else if (e.target.type === 'radio') {
+        q.correct = Number(e.target.value);
+        box.querySelectorAll('.opt').forEach((o, k) => o.classList.toggle('correct', k + 1 === q.correct));
+      }
+      updateSaveBar();
+    });
+    $('qTitle').addEventListener('input', e => { data.title = e.target.value; updateSaveBar(); });
+
+    $('qList').addEventListener('click', e => {
+      const btn = e.target.closest('button'); if (!btn) return;
+      const i = Number(btn.closest('.q').dataset.i);
+      const list = data.questions;
+      if (btn.dataset.type) {
+        const q = list[i]; q.type = btn.dataset.type;
+        if (q.type === 'quiz' && !q.correct) q.correct = 1;
+        if (q.type === 'poll') delete q.correct;
+      } else if (btn.dataset.act === 'up' && i > 0) [list[i - 1], list[i]] = [list[i], list[i - 1]];
+      else if (btn.dataset.act === 'down' && i < list.length - 1) [list[i + 1], list[i]] = [list[i], list[i + 1]];
+      else if (btn.dataset.act === 'dup') list.splice(i + 1, 0, JSON.parse(JSON.stringify(list[i])));
+      else if (btn.dataset.act === 'del') { if (!confirm(`למחוק את שאלה ${i + 1}?`)) return; list.splice(i, 1); }
+      else return;
+      renderQuestions();
+    });
+
+    function addQ(type) {
+      data.questions.push(blank(type));
+      renderQuestions();
+      const last = $('qList').lastElementChild;
+      last.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      last.querySelector('textarea').focus();
+    }
+    $('addQuiz').onclick = () => addQ('quiz');
+    $('addPoll').onclick = () => addQ('poll');
+
+    const dirty = () => data && JSON.stringify(data) !== saved;
+    function updateSaveBar() {
+      const onQ = document.querySelector('.tab.active').dataset.tab === 'questions';
+      $('saveBar').classList.toggle('hide', !onQ);
+      $('saveQ').disabled = !dirty();
+      if (dirty()) { $('saveStatus').textContent = 'יש שינויים שלא נשמרו'; $('saveStatus').className = 'status'; }
+    }
+
+    $('saveQ').onclick = async () => {
+      // מסירים תשובות ריקות, ומעדכנים את מספר התשובה הנכונה בהתאם
+      const payload = { title: data.title, questions: data.questions.map(q => {
+        const options = []; let correct;
+        q.options.forEach((o, k) => { if (o.trim()) { options.push(o.trim()); if (q.correct === k + 1) correct = options.length; } });
+        return q.type === 'quiz' ? { type: 'quiz', text: q.text, options, correct, time: q.time } : { type: 'poll', text: q.text, options, time: q.time };
+      }) };
+      try {
+        const j = await api('PUT', '/questions', payload);
+        await loadQuestions();
+        $('saveStatus').textContent = j.applied ? '✓ נשמר – השאלות מעודכנות במשחק' : '✓ נשמר – משחק פעיל עכשיו, השאלות ייכנסו לתוקף כשתלחצו "משחק חדש"';
+        $('saveStatus').className = 'status ok';
+      } catch (err) {
+        $('saveStatus').textContent = '✗ ' + err.message;
+        $('saveStatus').className = 'status err';
+      }
+    };
+    $('undoQ').onclick = () => { if (!dirty() || confirm('לבטל את כל השינויים שלא נשמרו?')) { data = JSON.parse(saved); renderQuestions(); $('saveStatus').textContent = ''; } };
+    addEventListener('beforeunload', e => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });
+
+    loadNames();
+    loadQuestions();
+  </script>
+</body>
+</html>

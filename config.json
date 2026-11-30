@@ -1,0 +1,37 @@
+{
+  "port": 3000,
+  "brandName": "חידון בקליק",
+  "brandTagline": "חייגו · הקישו · נצחו",
+  "phoneNumber": "077-2264485",
+  "publicUrl": "https://hypnotist-kabob-obsolete.ngrok-free.dev",
+  "maxPlayers": 50,
+  "questionsFile": "questions.json",
+  "scoring": {
+    "minPoints": 500,
+    "maxPoints": 1000
+  },
+  "yemot": {
+    "path": "/yemot",
+    "token": "",
+    "audio": "beep",
+    "filesFolder": "",
+    "filePrefix": "game_",
+    "prompts": {},
+    "readTimeoutSec": 60,
+    "playbackType": "No",
+    "askConfirm": false,
+    "waitPrompt": "הקישו תשובה",
+    "texts": {
+      "welcome": "ברוכים הבאים למשחק הישארו על הקו והקישו את מספר התשובה כשהשאלה מופיעה על המסך",
+      "received": "התשובה נקלטה",
+      "updated": "התשובה עודכנה",
+      "alreadyAnswered": "כבר ענית על השאלה הזו",
+      "notOpen": "השאלה עוד לא נפתחה",
+      "timeUp": "הזמן הסתיים",
+      "paused": "המשחק מושהה",
+      "invalidKey": "מקש לא תקין",
+      "gameOver": "המשחק הסתיים תודה שהשתתפתם",
+      "full": "המשחק מלא מצטערים"
+    }
+  }
+}
