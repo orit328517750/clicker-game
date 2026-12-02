@@ -28,6 +28,7 @@
     input:focus, textarea:focus, select:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
     button { font: inherit; font-weight: 700; cursor: pointer; border-radius: 10px; padding: 9px 16px; border: 1px solid rgba(255, 200, 80, .3); background: linear-gradient(180deg, #7a1022, #4a0613); color: #fff; }
     button:hover { filter: brightness(1.2); }
+    button:disabled { opacity: .4; cursor: default; filter: grayscale(.6); }
     button.gold { background: linear-gradient(180deg, #fff3b0, #ffc928 50%, #d99a00); color: #3a1300; border-color: #fff3b0; }
     button.ghost { background: transparent; }
     button.small { padding: 5px 10px; font-size: .9rem; }
@@ -378,6 +379,7 @@
       $('saveBar').classList.toggle('hide', !onQ);
       $('saveQ').disabled = !dirty();
       if (dirty()) { $('saveStatus').textContent = 'יש שינויים שלא נשמרו'; $('saveStatus').className = 'status'; }
+      else if (!$('saveStatus').textContent || $('saveStatus').textContent === 'יש שינויים שלא נשמרו') { $('saveStatus').textContent = '✓ הכול שמור'; $('saveStatus').className = 'status ok'; }
     }
 
     $('saveQ').onclick = async () => {
