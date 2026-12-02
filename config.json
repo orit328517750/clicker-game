@@ -4,7 +4,7 @@
   "brandTagline": "חייגו · הקישו · נצחו",
   "phoneNumber": "077-2264485",
   "publicUrl": "https://hypnotist-kabob-obsolete.ngrok-free.dev",
-  "maxPlayers": 50,
+  "maxPlayers": 0,
   "questionsFile": "questions.json",
   "scoring": {
     "minPoints": 500,

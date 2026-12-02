@@ -6,6 +6,7 @@
 //   clicker.hostId     מזהה הדפדפן הזה (כך השרת יודע שזה אותו מנחה)
 //   clicker.questions  השאלות של המנחה
 //   clicker.names      השמות שהמנחה נתן למספרי טלפון
+// והתמונות של השאלות – ב-IndexedDB (ראו Images למטה)
 (function () {
   const LS = {
     get(k) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -135,6 +136,98 @@
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   }
 
+  // ---------- תמונות לשאלות ----------
+  // התמונות שמורות בדפדפן של המנחה (IndexedDB, יש בו הרבה יותר מקום מ-localStorage),
+  // ובשאלה נשמר רק מזהה (img_...). השרת לא רואה את התמונות בכלל: מסך המשחק מציג אותן מכאן.
+  // כל תמונה מוקטנת ונדחסת לפני השמירה, כדי שגם 30 תמונות לא יתפסו הרבה מקום.
+  const Images = (() => {
+    const MAX_SIDE = 1600, MAX_FILE = 25 * 1024 * 1024;
+    let dbp = null;
+    const db = () => dbp || (dbp = new Promise((resolve, reject) => {
+      const r = indexedDB.open('clicker', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('images');
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => { dbp = null; reject(new Error('הדפדפן לא מאפשר לשמור תמונות')); };
+    }));
+    async function tx(mode, fn) {
+      const d = await db();
+      return new Promise((resolve, reject) => {
+        const t = d.transaction('images', mode);
+        const req = fn(t.objectStore('images'));
+        t.oncomplete = () => resolve(req && req.result);
+        t.onerror = t.onabort = () => reject(t.error || new Error('שמירת התמונה נכשלה'));
+      });
+    }
+    const urls = new Map(); // id -> כתובת זמנית להצגה
+    const newId = () => 'img_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    const toBlob = (canvas, type, q) => new Promise(r => canvas.toBlob(r, type, q));
+
+    async function compress(file) {
+      if (!file || !/^image\//.test(file.type)) throw new Error('זה לא קובץ תמונה');
+      if (file.size > MAX_FILE) throw new Error('התמונה גדולה מדי (עד 25MB)');
+      // GIF מונפש נשמר כמו שהוא, כדי שהתנועה לא תלך לאיבוד
+      if (file.type === 'image/gif' && file.size <= 3 * 1024 * 1024) return file;
+      let bmp;
+      try { bmp = await createImageBitmap(file); } catch { throw new Error('לא הצלחתי לפתוח את התמונה. נסו JPG או PNG'); }
+      const scale = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(bmp.width * scale);
+      canvas.height = Math.round(bmp.height * scale);
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      let blob = await toBlob(canvas, 'image/webp', 0.85); // שומר גם רקע שקוף
+      if (!blob || blob.type !== 'image/webp') {
+        // דפדפן בלי webp: JPG על רקע לבן
+        ctx.globalCompositeOperation = 'destination-over';
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        blob = await toBlob(canvas, 'image/jpeg', 0.85);
+      }
+      // אם הקובץ המקורי כבר קטן יותר – שומרים אותו
+      return scale === 1 && file.size <= blob.size ? file : blob;
+    }
+
+    const api = {
+      async add(file) {
+        const blob = await compress(file);
+        const id = newId();
+        await tx('readwrite', s => s.put(blob, id));
+        return id;
+      },
+      // כתובת להצגת התמונה, או null אם היא לא נמצאת בדפדפן הזה
+      async url(id) {
+        if (!id) return null;
+        if (urls.has(id)) return urls.get(id);
+        const blob = await tx('readonly', s => s.get(id)).catch(() => null);
+        if (!blob) return null;
+        const u = URL.createObjectURL(blob);
+        urls.set(id, u);
+        return u;
+      },
+      async has(id) { return !!(id && await tx('readonly', s => s.get(id)).catch(() => null)); },
+      // מוחק תמונות שאף שאלה שמורה לא משתמשת בהן
+      async keepOnly(ids) {
+        const keep = new Set(ids.filter(Boolean));
+        const keys = await tx('readonly', s => s.getAllKeys()).catch(() => []);
+        const drop = keys.filter(k => !keep.has(k));
+        if (drop.length) await tx('readwrite', s => { drop.forEach(k => s.delete(k)); return null; });
+      },
+      // לקובץ השאלות: התמונה בתוך הקובץ, כדי שתעבור למחשב אחר
+      async toDataUrl(id) {
+        const blob = await tx('readonly', s => s.get(id)).catch(() => null);
+        if (!blob) return null;
+        return new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.onerror = () => r(null); fr.readAsDataURL(blob); });
+      },
+      async fromDataUrl(dataUrl) {
+        const blob = await (await fetch(dataUrl)).blob();
+        const id = newId();
+        await tx('readwrite', s => s.put(blob, id));
+        return id;
+      },
+    };
+    return api;
+  })();
+
   // השרת החינמי נרדם אחרי 15 דקות בלי פניות. כל עוד מסך פתוח – מעירים אותו
   setInterval(() => { fetch('/ping', { cache: 'no-store' }).catch(() => {}); }, 4 * 60 * 1000);
 
@@ -165,5 +258,6 @@
     },
     replaceNames: saveNames,
     download,
+    images: Images,
   };
 })();

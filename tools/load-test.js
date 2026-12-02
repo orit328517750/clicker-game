@@ -135,8 +135,8 @@ async function waitFor(host, cond, ms = 5000) {
 
   await host.send('end');
   await waitFor(host, s => s.phase === 'ended');
-  const csv = await host.send('csv').catch(e => ({ error: e.message }));
-  csv.content ? console.log(`\n  ✓ קובץ תוצאות נוצר (${csv.content.split('\n').length} שורות)`) : fail('לא נוצר קובץ תוצאות: ' + csv.error);
+  const res = await host.send('results').catch(e => ({ error: e.message }));
+  res.base64 ? console.log(`\n  ✓ קובץ תוצאות (אקסל) נוצר: ${res.fileName}, ${Math.round(res.base64.length * 3 / 4 / 1024)}KB`) : fail('לא נוצר קובץ תוצאות: ' + res.error);
 
   // ניקוי: ניתוק ומחיקה של המשתתפים המדומים
   await Promise.all(callers.map(c => call(c, { hangup: 'yes' })));

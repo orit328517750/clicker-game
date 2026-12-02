@@ -72,7 +72,8 @@ function react(p, s) {
   if (!phaseChanged && s.phase === 'open' && s.answeredCount > p.answeredCount) {
     Sound.fx.answer(s.answeredCount);
     const before = new Set(p.answeredPhones);
-    s.answeredPhones.filter(ph => !before.has(ph)).forEach((ph, i) => {
+    // כשהרבה עונים בבת אחת מציגים רק חלק מהשמות, כדי שהאנימציה לא תימשך דקות
+    s.answeredPhones.filter(ph => !before.has(ph)).slice(0, 8).forEach((ph, i) => {
       const pl = s.players.find(x => x.phone === ph);
       setTimeout(() => floatName(pl ? pl.name : ph), i * 250);
     });
@@ -88,7 +89,7 @@ function react(p, s) {
       setTimeout(() => FX.burst(s.question.type === 'quiz' ? 70 : 40, false), 1300);
     }
     if (s.phase === 'ended') {
-      downloadCsv(); // קובץ התוצאות יורד למחשב של המנחה
+      downloadResults(); // קובץ התוצאות יורד למחשב של המנחה
       Sound.fx.fanfare();
       setTimeout(() => Sound.fx.applause(), 1500);
       setTimeout(() => FX.burst(220), 1500);
@@ -210,12 +211,18 @@ function renderRules() {
 
 function renderLobby() {
   const s = state;
-  $('lobbyCount').textContent = s.players.filter(p => p.connected).length;
+  const count = s.players.filter(p => p.connected).length;
+  $('lobbyCount').textContent = count;
   const ul = $('lobbyPlayers');
-  const existing = new Map([...ul.children].map(li => [li.dataset.phone, li]));
+  // הרבה משתתפים: כרטיסים קטנים יותר, כדי שכולם ייכנסו במסך
+  ul.classList.toggle('many', count > 30);
+  ul.classList.toggle('crowd', count > 80);
+  const existing = new Map([...ul.children].filter(li => li.dataset.phone).map(li => [li.dataset.phone, li]));
   const keep = new Set();
-  // רק מי שמחובר עכשיו מוצג
-  for (const p of s.players.filter(pl => pl.connected)) {
+  // רק מי שמחובר עכשיו מוצג. כשיש יותר מדי, מוצגים האחרונים שהצטרפו, ועוד כרטיס "ועוד X"
+  const MAX_SHOWN = 90;
+  const shown = s.players.filter(pl => pl.connected).slice(-MAX_SHOWN);
+  for (const p of shown) {
     keep.add(p.phone);
     let li = existing.get(p.phone);
     if (!li) { li = document.createElement('li'); li.dataset.phone = p.phone; li.title = 'לחצו לשינוי שם'; ul.appendChild(li); }
@@ -223,11 +230,17 @@ function renderLobby() {
     li.innerHTML = `${esc(p.name)}<small>${esc(p.phone)}</small>`;
   }
   for (const [ph, li] of existing) if (!keep.has(ph)) li.remove();
+  let more = ul.querySelector('li.more');
+  if (count > shown.length) {
+    if (!more) { more = document.createElement('li'); more.className = 'more'; }
+    more.textContent = `+ עוד ${count - shown.length}`;
+    ul.prepend(more);
+  } else if (more) more.remove();
 }
 
 $('lobbyPlayers').addEventListener('click', e => {
   const li = e.target.closest('li');
-  if (!li) return;
+  if (!li || !li.dataset.phone) return;
   const phone = li.dataset.phone;
   const p = state.players.find(x => x.phone === phone);
   const name = prompt(`שם למשתתף ${phone}\n(כדי להסיר מהמשחק כתבו: מחק)`, p ? p.name : '');
@@ -262,6 +275,7 @@ function renderQuestion(fresh) {
   if (fresh || $('options').dataset.key !== optKey) {
     $('options').dataset.key = optKey;
     screen.classList.toggle('with-chart', reveal);
+    showImage(q.image);
     $('options').innerHTML = q.options.map((o, i) => {
       const n = i + 1;
       let cls = 'opt o' + n;
@@ -272,6 +286,18 @@ function renderQuestion(fresh) {
     renderChart(reveal);
   }
   tickTimer();
+}
+
+// תמונת השאלה: שמורה בדפדפן הזה (נבחרה במסך הניהול), ולא מגיעה מהשרת
+let shownImage = null;
+async function showImage(id) {
+  const screen = $('screen-question'), img = $('qImage').querySelector('img');
+  if (id === shownImage) return;
+  shownImage = id;
+  const url = id ? await Clicker.images.url(id) : null;
+  if (shownImage !== id) return; // בינתיים עברנו לשאלה אחרת
+  if (url) img.src = url; else img.removeAttribute('src');
+  screen.classList.toggle('with-image', !!url);
 }
 
 function renderChart(reveal) {
@@ -328,20 +354,21 @@ function renderPodium() {
     const crown = i === 0 ? '<svg class="crown-win"><use href="#crown"/></svg>' : '';
     return `<div class="pod p${i + 1}">${crown}<div class="who">${esc(p.name)}</div><div class="pts">${p.score} נקודות</div><div class="block">${i + 1}</div></div>`;
   }).join('');
-  $('savedCsv').innerHTML = state.lastCsv
-    ? `התוצאות: <a href="#" id="csvLink">${esc(state.lastCsv)}</a> <small>(יורד לתיקיית ההורדות)</small>`
+  $('savedCsv').innerHTML = state.resultsFile
+    ? `קובץ התוצאות (אקסל): <a href="#" id="csvLink">${esc(state.resultsFile)}</a> <small>(יורד לתיקיית ההורדות)</small>`
     : '';
 }
 
-// התוצאות לא נשמרות בשרת – הן יורדות כקובץ למחשב של המנחה
-async function downloadCsv() {
+// התוצאות לא נשמרות בשרת – הן יורדות כקובץ אקסל למחשב של המנחה
+async function downloadResults() {
   try {
-    const { fileName, content } = await Clicker.send('csv');
-    Clicker.download(fileName, content);
+    const { fileName, base64 } = await Clicker.send('results');
+    const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+    Clicker.download(fileName, bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   } catch (err) { toast('לא הצלחתי להוריד את התוצאות: ' + err.message); }
 }
 $('savedCsv').addEventListener('click', e => {
   if (e.target.id !== 'csvLink') return;
   e.preventDefault();
-  downloadCsv();
+  downloadResults();
 });

@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>חידון בקליק – הוראות למנחים</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&family=Suez+One&display=swap">
+<style>
+  @page { size: A4; margin: 0; }
+  :root {
+    --bg-deep: #12020a; --bg-mid: #3d0712; --bg-hot: #6e0c1c;
+    --gold-1: #fff3b0; --gold-2: #ffc928; --gold-3: #b8740a; --gold: #ffcf3f;
+    --text: #fff8ec; --muted: #e8c9a8;
+    --glass: rgba(40, 4, 12, 0.6); --glass-line: rgba(255, 201, 40, 0.4);
+    --c1a: #ff3b55; --c1b: #a3001b; --c2a: #ffd23f; --c2b: #c98a00;
+    --c3a: #ff8a1f; --c3b: #b84300; --c4a: #c2368f; --c4b: #5e0b44;
+  }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html, body { margin: 0; padding: 0; background: var(--bg-deep); }
+  body { font-family: "Rubik", "Segoe UI", Arial, sans-serif; color: var(--text); }
+
+  .page {
+    position: relative; width: 210mm; height: 297mm; overflow: hidden;
+    background: radial-gradient(ellipse 120% 80% at 50% 20%, var(--bg-hot) 0%, var(--bg-mid) 42%, var(--bg-deep) 88%);
+    padding: 10mm 13mm 12mm;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  .rays {
+    position: absolute; left: 50%; top: 8%; width: 240mm; height: 240mm; transform: translate(-50%, -50%);
+    background: repeating-conic-gradient(from 0deg, rgba(255, 190, 60, .12) 0deg 6deg, transparent 6deg 18deg);
+    -webkit-mask-image: radial-gradient(circle, #000 0%, transparent 60%); mask-image: radial-gradient(circle, #000 0%, transparent 60%);
+    z-index: 0;
+  }
+  .vignette { position: absolute; inset: 0; box-shadow: inset 0 0 60mm 10mm rgba(0, 0, 0, .7); z-index: 0; }
+  .page > *:not(.rays):not(.vignette) { position: relative; z-index: 2; }
+
+  .gold-text {
+    background: linear-gradient(180deg, var(--gold-1) 0%, var(--gold-2) 45%, var(--gold-3) 72%, #ffe58a 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+
+  .logo { display: flex; align-items: center; gap: 5mm; }
+  .mark { width: 17mm; height: 17mm; filter: drop-shadow(0 0 4mm rgba(255, 180, 40, .6)); }
+  .logo-text { display: flex; flex-direction: column; align-items: flex-start; }
+  .logo-name { font-family: "Suez One", serif; font-size: 12mm; line-height: 1; filter: drop-shadow(0 .8mm 0 rgba(80, 10, 0, .95)); }
+  .logo-tag { font-size: 4mm; letter-spacing: 1mm; color: var(--gold-1); margin-top: 1.5mm; padding-top: 1.5mm; border-top: .3mm solid rgba(255, 210, 120, .5); }
+
+  .lead { margin-top: 3mm; display: flex; gap: 3mm; width: 100%; }
+  .pill {
+    flex: 1; display: flex; align-items: center; justify-content: center; gap: 2.5mm; padding: 2.8mm 3mm; border-radius: 20mm;
+    background: linear-gradient(180deg, rgba(120, 15, 30, .85), rgba(45, 5, 13, .95));
+    border: .45mm solid var(--gold-2); box-shadow: 0 0 4mm rgba(255, 170, 40, .25);
+    font-size: 3.6mm; text-align: center; white-space: nowrap;
+  }
+  .pill b { color: var(--gold); font-size: 4mm; }
+
+  .section { width: 100%; margin-top: 2.6mm; }
+  .section-title { display: flex; align-items: center; gap: 3mm; font-family: "Suez One", serif; font-size: 6.2mm; margin-bottom: 2mm; }
+  .section-title .num {
+    width: 7.5mm; height: 7.5mm; border-radius: 50%; display: grid; place-items: center; flex: none;
+    font-family: "Rubik", sans-serif; font-weight: 900; font-size: 5mm; color: #3a0a00;
+    background: linear-gradient(var(--gold-1), var(--gold-2)); box-shadow: 0 .8mm 0 var(--gold-3), 0 0 4mm rgba(255, 200, 60, .5);
+  }
+  .cards { display: flex; gap: 4mm; }
+  .card {
+    flex: 1; padding: 2.8mm 4mm; border-radius: 4.5mm;
+    background: linear-gradient(180deg, rgba(120, 15, 30, .8), rgba(45, 5, 13, .9));
+    border: .4mm solid var(--glass-line);
+    box-shadow: 0 0 5mm rgba(255, 170, 40, .15), inset 0 .3mm 0 rgba(255, 230, 150, .25);
+  }
+  .card h3 { margin: 0 0 1.2mm; font-size: 4.4mm; color: var(--gold); }
+  ol, ul { margin: 0; padding-inline-start: 5mm; }
+  li { font-size: 3.5mm; line-height: 1.35; margin-bottom: .5mm; }
+  li::marker { color: var(--gold); font-weight: 700; }
+  li b { color: var(--gold-1); }
+  .url { white-space: nowrap; direction: ltr; unicode-bidi: isolate; font-weight: 700; color: var(--gold); font-size: 3.3mm; }
+
+  table { width: 100%; border-collapse: separate; border-spacing: 0 1.6mm; }
+  td { font-size: 3.9mm; padding: 1.6mm 3mm; background: var(--glass); border-top: .3mm solid var(--glass-line); border-bottom: .3mm solid var(--glass-line); }
+  td:first-child { width: 22mm; text-align: center; border-right: .3mm solid var(--glass-line); border-radius: 0 3mm 3mm 0; }
+  td:last-child { border-left: .3mm solid var(--glass-line); border-radius: 3mm 0 0 3mm; }
+  .k {
+    display: inline-grid; place-items: center; min-width: 9mm; height: 7.5mm; padding: 0 2mm; border-radius: 2mm;
+    font-weight: 900; font-size: 3.8mm; color: #3a0a00;
+    background: linear-gradient(var(--gold-1), var(--gold-2)); box-shadow: 0 .7mm 0 var(--gold-3);
+  }
+  .keygrid { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm 3mm; }
+  .kr { display: flex; align-items: center; gap: 3mm; padding: 1.8mm 3mm; border-radius: 3mm; background: var(--glass); border: .3mm solid var(--glass-line); font-size: 3.5mm; line-height: 1.35; }
+  .kr .k { flex: none; }
+  .keys { display: inline-flex; gap: 1.2mm; direction: ltr; vertical-align: middle; margin: 0 1mm; }
+  .key { width: 6mm; height: 6mm; border-radius: 1.4mm; display: inline-grid; place-items: center; font-weight: 900; font-size: 3.4mm; color: #fff; }
+  .key.k1 { background: linear-gradient(var(--c1a), var(--c1b)); }
+  .key.k2 { background: linear-gradient(var(--c2a), var(--c2b)); color: #3a1a00; }
+  .key.k3 { background: linear-gradient(var(--c3a), var(--c3b)); }
+  .key.k4 { background: linear-gradient(var(--c4a), var(--c4b)); }
+
+  .must {
+    margin-top: 1.6mm; padding: 1.6mm 4mm; border-radius: 3.5mm; text-align: center;
+    font-weight: 900; font-size: 4.6mm; color: #3a0a00;
+    background: linear-gradient(var(--gold-1), var(--gold-2)); box-shadow: 0 .8mm 0 var(--gold-3), 0 0 5mm rgba(255, 200, 60, .45);
+  }
+  .must u { text-decoration-thickness: .5mm; text-underline-offset: 1mm; }
+  .must small { display: block; font-weight: 500; font-size: 3.4mm; margin-top: .6mm; }
+  .trouble { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 2mm 2.5mm; }
+  .tr { padding: 1.8mm 3mm; border-radius: 3.5mm; background: var(--glass); border: .3mm solid var(--glass-line); font-size: 3.3mm; line-height: 1.35; }
+  .tr b { display: block; color: var(--gold); font-size: 3.7mm; margin-bottom: .5mm; }
+
+  .footer { margin-top: auto; width: 100%; text-align: center; padding-top: 3mm; border-top: .3mm solid rgba(255, 210, 120, .35); font-size: 3.7mm; color: var(--muted); }
+  .footer b { color: var(--gold); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="goldGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff3b0"/><stop offset=".45" stop-color="#ffc928"/><stop offset="1" stop-color="#b8740a"/>
+    </linearGradient>
+    <radialGradient id="markBg" cx=".4" cy=".3" r=".8">
+      <stop offset="0" stop-color="#8e1024"/><stop offset=".7" stop-color="#3d0712"/><stop offset="1" stop-color="#1c0208"/>
+    </radialGradient>
+    <radialGradient id="hotKey" cx=".35" cy=".3" r=".9">
+      <stop offset="0" stop-color="#ff9aa8"/><stop offset=".5" stop-color="#e0213f"/><stop offset="1" stop-color="#7a0014"/>
+    </radialGradient>
+    <symbol id="logo-mark" viewBox="0 0 120 120">
+      <circle cx="60" cy="60" r="56" fill="url(#markBg)" stroke="url(#goldGrad)" stroke-width="4"/>
+      <circle cx="60" cy="60" r="47" fill="none" stroke="#ffc928" stroke-opacity=".55" stroke-width="1.5" stroke-dasharray="1.5 4.2"/>
+      <g fill="url(#goldGrad)">
+        <rect x="31" y="31" width="16" height="16" rx="4"/><rect x="52" y="31" width="16" height="16" rx="4"/><rect x="73" y="31" width="16" height="16" rx="4"/>
+        <rect x="31" y="52" width="16" height="16" rx="4"/><rect x="73" y="52" width="16" height="16" rx="4"/>
+        <rect x="31" y="73" width="16" height="16" rx="4"/><rect x="52" y="73" width="16" height="16" rx="4"/><rect x="73" y="73" width="16" height="16" rx="4"/>
+      </g>
+      <rect x="49" y="49" width="22" height="22" rx="5" fill="url(#hotKey)" stroke="#fff3b0" stroke-width="2"/>
+      <path d="M60 41v-5M60 84v-5M41 60h-5M84 60h-5" stroke="#fff3b0" stroke-width="2" stroke-linecap="round"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="page">
+  <div class="rays"></div>
+  <div class="vignette"></div>
+
+  <div class="logo">
+    <svg class="mark"><use href="#logo-mark"/></svg>
+    <div class="logo-text">
+      <div class="logo-name gold-text">חידון בקליק</div>
+      <div class="logo-tag">הוראות למנחים</div>
+    </div>
+  </div>
+
+  <div class="lead">
+    <div class="pill">📞 מחייגים ל־<b dir="ltr">077-2264485</b></div>
+    <div class="pill">🎯 עונים בהקשה על
+      <span class="keys"><span class="key k1">1</span><span class="key k2">2</span><span class="key k3">3</span><span class="key k4">4</span></span></div>
+    <div class="pill">👥 <b>אין הגבלה</b> על מספר המשתתפים</div>
+  </div>
+
+  <div class="section">
+    <div class="section-title"><span class="num">1</span><span class="gold-text">לפני המשחק</span></div>
+    <div class="cards">
+      <div class="card">
+        <h3>בשעות שלפני המשחק</h3>
+        <ol>
+          <li>נכנסים למסך הניהול, עם קוד הכניסה שקיבלתם בנפרד:<br><span class="url">phone-clicker-game.onrender.com/admin.html</span></li>
+          <li>כותבים שאלות: <b>חידון</b> (תשובה נכונה אחת) או <b>סקר</b> (בלי ניקוד), 2 עד 4 תשובות לכל שאלה.</li>
+          <li>לוחצים <b>שמירה לקובץ</b>, כגיבוי. השאלות נשמרות בדפדפן, ולכן ביום המשחק משתמשים באותו מחשב ובאותו דפדפן, או טוענים את הקובץ.</li>
+        </ol>
+      </div>
+      <div class="card">
+        <h3>5 דקות לפני</h3>
+        <ol>
+          <li>פותחים את מסך המשחק:<br><span class="url">phone-clicker-game.onrender.com/host.html</span><br>אם הוא איטי, מחכים עד דקה: השרת מתעורר.</li>
+          <li>מחברים למקרן, ולוחצים פעם אחת בתוך הדף כדי שהצלילים יעבדו.</li>
+          <li>המשתתפים מחייגים <b>ונשארים על הקו</b> עד סוף המשחק. כל מי שמתקשר מופיע במסך.</li>
+          <li>לחיצה על משתתף במסך מאפשרת לתת לו שם.</li>
+          <li><b>קהל גדול?</b> אין הגבלה. מעל 90 משתתפים מופיע <b style="white-space:nowrap">"+&nbsp;עוד&nbsp;X"</b>, והמונה סופר את כולם.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title"><span class="num">2</span><span class="gold-text">בזמן המשחק</span></div>
+    <div class="keygrid">
+      <div class="kr"><span class="k">רווח</span><span>כמעט הכול: התחלה, שאלה, חשיפת תשובה, לוח ניקוד, השאלה הבאה</span></div>
+      <div class="kr"><span class="k">P</span><span>השהיה והמשך. בזמן ההשהיה הקשות לא נקלטות</span></div>
+      <div class="kr"><span class="k">H</span><span>מסתיר או מציג את סרגל הכפתורים, כדי שלא ייראה בהקרנה</span></div>
+      <div class="kr"><span class="k">M</span><span>מכבה או מדליק את הצלילים</span></div>
+    </div>
+    <ul style="margin-top:2mm">
+      <li><b>חידון:</b> נספרת רק ההקשה הראשונה. מי שעונה נכון ומהר מקבל יותר נקודות.</li>
+      <li><b>סקר:</b> אפשר לשנות תשובה עד שהזמן נגמר. אין ניקוד.</li>
+      <li><b>רווח בזמן שאלה</b> סוגר אותה מיד ומציג את התשובה.</li>
+    </ul>
+  </div>
+
+  <div class="section">
+    <div class="section-title"><span class="num">3</span><span class="gold-text">אחרי המשחק</span></div>
+    <div class="card">
+      <ol>
+        <li>לוחצים <b>סיים</b>: מופיע מסך המנצחים, וקובץ התוצאות יורד לתיקיית ההורדות. אם הוא לא ירד, יש קישור להורדה במסך הסיום.</li>
+      </ol>
+      <div class="must">⚠️ חובה: סוגרים את <u>מסך המשחק</u> וגם את <u>מסך הניהול</u>!<small>כל עוד אחד מהם פתוח, המשחק תפוס, ומנחים אחרים לא יכולים להפעיל משחק.</small></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title"><span class="num">4</span><span class="gold-text">אם משהו לא עובד</span></div>
+    <div class="trouble">
+      <div class="tr"><b>"המשחק תפוס כרגע"</b>מנחה אחר באמצע משחק. המסך מנסה שוב לבד כל 15 שניות.</div>
+      <div class="tr"><b>רעננתם או סגרתם את הדף</b>המשחק ממשיך מאותו מקום, אם חוזרים תוך 3 דקות.</div>
+      <div class="tr"><b>המשחק נעלם באמצע</b>השרת הופעל מחדש. השאלות והשמות שמורים, מתחילים משחק חדש והמשתתפים מתקשרים שוב.</div>
+      <div class="tr"><b>משתתף לא מופיע במסך</b>מבקשים ממנו לנתק ולהתקשר שוב.</div>
+      <div class="tr"><b>אין צלילים</b>לוחצים פעם אחת בתוך הדף, ובודקים שהכפתור 🔊 דולק.</div>
+      <div class="tr"><b>משהו אחר?</b>צלמו את המסך ושלחו לנו, ונבדוק.</div>
+    </div>
+  </div>
+
+  <div class="footer">את <b>קוד הכניסה</b> מקבלים בנפרד. אל תעבירו אותו הלאה</div>
+</div>
+</body>
+</html>

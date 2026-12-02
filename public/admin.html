@@ -68,6 +68,10 @@
     .opt input[type=text] { flex: 1; border: 0; background: transparent; padding: 7px 4px; }
     .opt label { font-size: .8rem; color: var(--muted); display: flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
     .q.poll .opt label { display: none; }
+    .q-img { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+    .q-img .thumb { height: 90px; max-width: 200px; border-radius: 10px; border: 1px solid var(--line); object-fit: contain; background: #0006; }
+    .q-img .thumb.missing { display: grid; place-items: center; width: 160px; font-size: .85rem; color: #ff8a8a; padding: 6px; text-align: center; }
+    .q.drop { outline: 3px dashed var(--gold); outline-offset: 3px; }
     .add-q { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
     .files { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
     .files .hint { margin: 0; flex-basis: 100%; }
@@ -117,7 +121,8 @@
     <!-- שאלות -->
     <section class="pane" id="pane-questions">
       <h2>שאלות וסקרים</h2>
-      <p class="hint">חידון: מסמנים את התשובה הנכונה, וזוכים בנקודות לפי מהירות. סקר: אין תשובה נכונה, והמשתתפים יכולים לשנות תשובה עד סוף הזמן. בין 2 ל-4 תשובות לכל שאלה.</p>
+      <p class="hint">חידון: מסמנים את התשובה הנכונה, וזוכים בנקודות לפי מהירות. סקר: אין תשובה נכונה, והמשתתפים יכולים לשנות תשובה עד סוף הזמן. בין 2 ל-4 תשובות לכל שאלה.<br>
+        אפשר להוסיף לכל שאלה תמונה (JPG, PNG, WEBP, GIF ועוד): בכפתור "הוספת תמונה", או בגרירה של קובץ תמונה על השאלה. התמונה מוצגת במסך המשחק מעל התשובות.</p>
       <div class="row title-row"><label for="qTitle">שם המשחק:</label><input id="qTitle" maxlength="60"></div>
       <div id="qList"></div>
       <div class="add-q">
@@ -125,7 +130,7 @@
         <button id="addPoll">➕ סקר</button>
       </div>
       <div class="files">
-        <p class="hint">השאלות שמורות רק בדפדפן הזה. כדי להעביר אותן למחשב אחר, או כגיבוי, שומרים אותן לקובץ.</p>
+        <p class="hint">השאלות והתמונות שמורות רק בדפדפן הזה. כדי להעביר אותן למחשב אחר, או כגיבוי, שומרים אותן לקובץ (התמונות נשמרות בתוך הקובץ).</p>
         <button class="ghost" id="exportQ">⬇ שמירת השאלות לקובץ</button>
         <button class="ghost" id="importQ">⬆ טעינת שאלות מקובץ</button>
       </div>
@@ -139,6 +144,7 @@
   </div>
   <div class="toast" id="toast"></div>
   <input type="file" id="filePick" accept=".json,application/json" hidden>
+  <input type="file" id="imgPick" accept="image/*" hidden>
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="session.js"></script>
@@ -264,6 +270,12 @@
             </span>
           </div>
           <textarea placeholder="כתבו את השאלה...">${esc(q.text)}</textarea>
+          <div class="q-img">${q.image
+            ? `<img class="thumb" data-img="${esc(q.image)}" alt="">
+               <button class="small ghost" data-act="img">🖼 החלפת תמונה</button>
+               <button class="small ghost" data-act="noimg">✕ הסרת התמונה</button>`
+            : `<button class="small ghost" data-act="img">🖼 הוספת תמונה</button>`}
+          </div>
           <div class="opts">${q.options.map((o, k) => `
             <div class="opt ${q.type === 'quiz' && q.correct === k + 1 ? 'correct' : ''}">
               <span class="n">${k + 1}</span>
@@ -272,8 +284,50 @@
             </div>`).join('')}
           </div>
         </div>`).join('');
+      loadThumbs();
       updateSaveBar();
     }
+
+    // ---------- תמונות ----------
+    function loadThumbs() {
+      $('qList').querySelectorAll('img[data-img]').forEach(async img => {
+        const url = await Clicker.images.url(img.dataset.img);
+        if (url) { img.src = url; return; }
+        const miss = document.createElement('span');
+        miss.className = 'thumb missing';
+        miss.textContent = 'התמונה לא נמצאת בדפדפן הזה. בחרו אותה שוב';
+        img.replaceWith(miss);
+      });
+    }
+    async function setImage(i, file) {
+      if (!file) return;
+      try {
+        toast('מכין את התמונה...');
+        data.questions[i].image = await Clicker.images.add(file);
+        renderQuestions();
+        toast('התמונה נוספה. לחצו "שמור שאלות" כדי לשמור');
+      } catch (err) { toast(err.message); }
+    }
+    function pickImage(i) {
+      const input = $('imgPick');
+      input.value = '';
+      input.onchange = () => setImage(i, input.files[0]);
+      input.click();
+    }
+    // גרירת קובץ תמונה אל שאלה
+    $('qList').addEventListener('dragover', e => {
+      const box = e.target.closest('.q'); if (!box || ![...e.dataTransfer.types].includes('Files')) return;
+      e.preventDefault();
+      document.querySelectorAll('.q.drop').forEach(x => x !== box && x.classList.remove('drop'));
+      box.classList.add('drop');
+    });
+    $('qList').addEventListener('dragleave', e => { const box = e.target.closest('.q'); if (box && !box.contains(e.relatedTarget)) box.classList.remove('drop'); });
+    $('qList').addEventListener('drop', e => {
+      const box = e.target.closest('.q'); if (!box) return;
+      e.preventDefault();
+      box.classList.remove('drop');
+      setImage(Number(box.dataset.i), [...e.dataTransfer.files].find(f => f.type.startsWith('image/')) || e.dataTransfer.files[0]);
+    });
 
     // קריאת השדות לתוך data
     $('qList').addEventListener('input', e => {
@@ -302,6 +356,8 @@
       else if (btn.dataset.act === 'down' && i < list.length - 1) [list[i + 1], list[i]] = [list[i], list[i + 1]];
       else if (btn.dataset.act === 'dup') list.splice(i + 1, 0, JSON.parse(JSON.stringify(list[i])));
       else if (btn.dataset.act === 'del') { if (!confirm(`למחוק את שאלה ${i + 1}?`)) return; list.splice(i, 1); }
+      else if (btn.dataset.act === 'img') return pickImage(i);
+      else if (btn.dataset.act === 'noimg') delete list[i].image;
       else return;
       renderQuestions();
     });
@@ -329,10 +385,14 @@
       const payload = { title: data.title, questions: data.questions.map(q => {
         const options = []; let correct;
         q.options.forEach((o, k) => { if (o.trim()) { options.push(o.trim()); if (q.correct === k + 1) correct = options.length; } });
-        return q.type === 'quiz' ? { type: 'quiz', text: q.text, options, correct, time: q.time } : { type: 'poll', text: q.text, options, time: q.time };
+        const out = q.type === 'quiz' ? { type: 'quiz', text: q.text, options, correct, time: q.time } : { type: 'poll', text: q.text, options, time: q.time };
+        if (q.image) out.image = q.image;
+        return out;
       }) };
       try {
         const j = await Clicker.saveQuestions(payload);
+        // תמונות שכבר לא שייכות לאף שאלה נמחקות מהדפדפן
+        Clicker.images.keepOnly(payload.questions.map(q => q.image)).catch(() => {});
         loadQuestions();
         $('saveStatus').textContent = j.applied ? '✓ נשמר – השאלות מעודכנות במשחק' : '✓ נשמר – משחק פעיל עכשיו, השאלות ייכנסו לתוקף כשתלחצו "משחק חדש"';
         $('saveStatus').className = 'status ok';
@@ -344,9 +404,17 @@
     $('undoQ').onclick = () => { if (!dirty() || confirm('לבטל את כל השינויים שלא נשמרו?')) { data = JSON.parse(saved); renderQuestions(); $('saveStatus').textContent = ''; } };
     addEventListener('beforeunload', e => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });
 
-    $('exportQ').onclick = () => {
+    $('exportQ').onclick = async () => {
       if (dirty() && !confirm('יש שינויים שלא נשמרו. לשמור לקובץ את הגרסה האחרונה שנשמרה?')) return;
-      Clicker.download(`questions-${stamp()}.json`, JSON.stringify(Clicker.getQuestions(), null, 2), 'application/json');
+      const out = JSON.parse(JSON.stringify(Clicker.getQuestions() || { questions: [] }));
+      // התמונות נכנסות לתוך הקובץ, כדי שיעברו יחד עם השאלות
+      for (const q of out.questions || []) {
+        if (!q.image) continue;
+        const dataUrl = await Clicker.images.toDataUrl(q.image);
+        if (dataUrl) q.imageData = dataUrl;
+        delete q.image;
+      }
+      Clicker.download(`questions-${stamp()}.json`, JSON.stringify(out, null, 2), 'application/json');
     };
     $('importQ').onclick = async () => {
       try {
@@ -354,6 +422,13 @@
         const list = Array.isArray(loaded) ? loaded : loaded && loaded.questions;
         if (!Array.isArray(list)) throw new Error('זה לא קובץ שאלות');
         if (dirty() && !confirm('לטעון שאלות מהקובץ במקום השאלות שעל המסך?')) return;
+        // תמונות מתוך הקובץ נשמרות בדפדפן. מזהה תמונה שלא קיימת כאן – נמחק
+        for (const q of list) {
+          if (typeof q.imageData === 'string' && q.imageData.startsWith('data:image/')) {
+            try { q.image = await Clicker.images.fromDataUrl(q.imageData); } catch { delete q.image; }
+          } else if (q.image && !(await Clicker.images.has(q.image))) delete q.image;
+          delete q.imageData;
+        }
         data = { title: (loaded && loaded.title) || data.title, questions: list.map(q => ({ ...q, options: [...(q.options || []), '', '', ''].slice(0, 4) })) };
         renderQuestions();
         toast('השאלות נטענו. לחצו "שמור שאלות" כדי לשמור אותן');

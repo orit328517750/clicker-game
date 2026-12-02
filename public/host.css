@@ -94,6 +94,12 @@ body.phase-ended .rays, body.phase-reveal .rays { opacity: .85; animation-durati
 .players li { position: relative; background: linear-gradient(180deg, rgba(120, 15, 30, .75), rgba(50, 5, 14, .85)); border: 1.5px solid var(--glass-line); border-radius: 16px; padding: 10px 20px; font-size: 1.4rem; font-weight: 700; cursor: pointer; box-shadow: 0 0 18px rgba(255, 170, 40, .18), inset 0 1px 0 rgba(255, 230, 150, .25); animation: pop .5s cubic-bezier(.2, 1.6, .4, 1); }
 .players li:hover { border-color: var(--gold); }
 .players li.off { opacity: .35; filter: grayscale(.8); }
+.players.many { gap: 8px; max-width: 1600px; }
+.players.many li { padding: 6px 12px; font-size: 1.05rem; border-radius: 12px; }
+.players.many li small { display: none; }
+.players.crowd { gap: 5px; }
+.players.crowd li { padding: 3px 9px; font-size: .85rem; border-radius: 9px; }
+.players li.more { cursor: default; color: #3a1300; background: linear-gradient(180deg, var(--gold-1), var(--gold-2)); border-color: var(--gold-1); }
 .players li small { display: block; color: var(--muted); font-size: .8rem; font-weight: 400; direction: ltr; text-align: right; }
 @keyframes pop { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 
@@ -175,6 +181,22 @@ body.phase-ended .rays, body.phase-reveal .rays { opacity: .85; animation-durati
 .opt.correct::after { background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .6), transparent); animation-duration: 2.2s; }
 @keyframes glowPulse { 50% { box-shadow: 0 0 0 6px rgba(255, 240, 180, .8), 0 0 110px 26px rgba(255, 200, 50, .9), 0 10px 30px rgba(0, 0, 0, .4); } }
 .opt.correct::before { content: "✓"; position: absolute; top: 50%; left: 18px; transform: translateY(-50%); width: 54px; height: 54px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #5ef08a, #138a3a); color: #fff; display: grid; place-items: center; font-size: 2rem; font-weight: 900; box-shadow: 0 0 0 3px #fff6c8, 0 0 20px rgba(60, 230, 120, .8); text-shadow: none; z-index: 1; }
+
+/* ---------- תמונה לשאלה ---------- */
+/* התמונה תופסת את כל המקום שנשאר בין השאלה לתשובות, וקטנה לפי הצורך */
+.q-image { display: none; flex: 1 1 auto; min-height: 0; width: 100%; max-width: 1450px; justify-content: center; align-items: center; margin-top: .6vh; }
+.screen.with-image .q-image { display: flex; }
+.q-image img { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; border-radius: 18px;
+  border: 3px solid #e9b949; box-shadow: 0 0 0 2px rgba(80, 20, 0, .6), 0 0 40px rgba(255, 200, 60, .45), 0 12px 30px rgba(0, 0, 0, .5);
+  animation: imgIn .7s cubic-bezier(.2, 1.2, .35, 1) both; }
+@keyframes imgIn { from { opacity: 0; transform: scale(.85); filter: blur(6px); } }
+.screen.with-image .q-text { font-size: clamp(1.7rem, 3.3vw, 3rem); margin-top: 1vh; }
+.screen.with-image .status-line:empty { min-height: 0; }
+.screen.with-image .options { gap: 14px; margin-top: 1.4vh; flex: none; }
+.screen.with-image .opt { min-height: 78px; padding: 12px 22px; font-size: clamp(1.2rem, 2vw, 1.9rem); }
+.screen.with-image .opt .key { width: 54px; height: 54px; font-size: 1.8rem; }
+/* בחשיפה עם גרף אין מקום לתמונה */
+.screen.with-image.with-chart .q-image { display: none; }
 
 /* ---------- גרף ---------- */
 .chart { display: none; width: 100%; max-width: 1150px; height: 33vh; margin-top: 3vh; align-items: flex-end; justify-content: space-around; gap: 30px; }

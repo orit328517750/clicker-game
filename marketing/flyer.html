@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>חידון בקליק – דף פרסום</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&family=Suez+One&display=swap">
+<style>
+  @page { size: A4; margin: 0; }
+  :root {
+    --bg-deep: #12020a; --bg-mid: #3d0712; --bg-hot: #6e0c1c;
+    --gold-1: #fff3b0; --gold-2: #ffc928; --gold-3: #b8740a; --gold: #ffcf3f;
+    --text: #fff8ec; --muted: #e8c9a8;
+    --glass: rgba(40, 4, 12, 0.6); --glass-line: rgba(255, 201, 40, 0.4);
+    --c1a: #ff3b55; --c1b: #a3001b; --c2a: #ffd23f; --c2b: #c98a00;
+    --c3a: #ff8a1f; --c3b: #b84300; --c4a: #c2368f; --c4b: #5e0b44;
+  }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html, body { margin: 0; padding: 0; background: var(--bg-deep); }
+  body { font-family: "Rubik", "Segoe UI", Arial, sans-serif; color: var(--text); }
+
+  .page {
+    position: relative; width: 210mm; height: 297mm; overflow: hidden;
+    background: radial-gradient(ellipse 120% 80% at 50% 30%, var(--bg-hot) 0%, var(--bg-mid) 42%, var(--bg-deep) 88%);
+    padding: 14mm 14mm 10mm;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  .rays {
+    position: absolute; left: 50%; top: 21%; width: 260mm; height: 260mm; transform: translate(-50%, -50%);
+    background: repeating-conic-gradient(from 0deg, rgba(255, 190, 60, .14) 0deg 6deg, transparent 6deg 18deg);
+    -webkit-mask-image: radial-gradient(circle, #000 0%, transparent 60%); mask-image: radial-gradient(circle, #000 0%, transparent 60%);
+    z-index: 0;
+  }
+  .vignette { position: absolute; inset: 0; box-shadow: inset 0 0 60mm 10mm rgba(0, 0, 0, .7); z-index: 0; }
+  .page > *:not(.rays):not(.vignette) { position: relative; z-index: 2; }
+
+  .gold-text {
+    background: linear-gradient(180deg, var(--gold-1) 0%, var(--gold-2) 45%, var(--gold-3) 72%, #ffe58a 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+
+  /* לוגו */
+  .logo { display: flex; align-items: center; gap: 7mm; margin-top: 2mm; }
+  .mark { width: 34mm; height: 34mm; filter: drop-shadow(0 0 6mm rgba(255, 180, 40, .6)); }
+  .logo-text { display: flex; flex-direction: column; align-items: flex-start; }
+  .logo-name { font-family: "Suez One", serif; font-size: 25mm; line-height: 1; filter: drop-shadow(0 1.2mm 0 rgba(80, 10, 0, .95)); }
+  .logo-tag { font-size: 5.4mm; letter-spacing: 1.6mm; color: var(--gold-1); margin-top: 2mm; padding-top: 2mm; border-top: .3mm solid rgba(255, 210, 120, .5); }
+
+  .headline { margin-top: 8mm; text-align: center; font-size: 9.4mm; font-weight: 900; line-height: 1.25; text-shadow: 0 0 5mm rgba(255, 120, 60, .55); }
+  .headline em { font-style: normal; color: var(--gold); }
+  .sub { margin-top: 3mm; text-align: center; font-size: 5mm; color: var(--muted); line-height: 1.5; max-width: 165mm; }
+
+  /* מחיר השקה */
+  .launch {
+    margin-top: 7mm; position: relative; display: flex; align-items: center; gap: 6mm;
+    padding: 5mm 12mm; border-radius: 40mm;
+    background: linear-gradient(180deg, #d0182f, #6a0418);
+    border: .8mm solid var(--gold-2);
+    box-shadow: 0 0 9mm rgba(255, 70, 70, .55), inset 0 .6mm 0 rgba(255, 220, 200, .45), 0 1.6mm 0 #3a0008;
+  }
+  .launch .star { width: 12mm; height: 12mm; }
+  .launch-text { text-align: center; }
+  .launch-big { font-family: "Suez One", serif; font-size: 14mm; line-height: 1.05; }
+  .launch-small { font-size: 4.6mm; font-weight: 700; color: var(--gold-1); letter-spacing: .5mm; }
+
+  /* שלבים */
+  .section-title { margin-top: 8mm; font-family: "Suez One", serif; font-size: 9mm; }
+  .steps { margin-top: 4mm; display: flex; gap: 5mm; width: 100%; }
+  .step {
+    flex: 1; text-align: center; padding: 5mm 4mm 4.5mm; border-radius: 5mm;
+    background: linear-gradient(180deg, rgba(120, 15, 30, .8), rgba(45, 5, 13, .9));
+    border: .4mm solid var(--glass-line);
+    box-shadow: 0 0 5mm rgba(255, 170, 40, .18), inset 0 .3mm 0 rgba(255, 230, 150, .25);
+  }
+  .step-num {
+    width: 11mm; height: 11mm; margin: 0 auto 2.5mm; border-radius: 50%; display: grid; place-items: center;
+    font-weight: 900; font-size: 6mm; color: #3a0a00;
+    background: linear-gradient(var(--gold-1), var(--gold-2)); box-shadow: 0 .8mm 0 var(--gold-3), 0 0 4mm rgba(255, 200, 60, .5);
+  }
+  .step h3 { margin: 0 0 1.5mm; font-size: 6.4mm; color: var(--gold); }
+  .step p { margin: 0; font-size: 4.1mm; line-height: 1.45; color: var(--text); }
+  .keys { display: flex; justify-content: center; gap: 1.6mm; margin-top: 2.5mm; direction: ltr; }
+  .key { width: 8.5mm; height: 8.5mm; border-radius: 2mm; display: grid; place-items: center; font-weight: 900; font-size: 4.6mm; color: #fff; }
+  .key.k1 { background: linear-gradient(var(--c1a), var(--c1b)); }
+  .key.k2 { background: linear-gradient(var(--c2a), var(--c2b)); color: #3a1a00; }
+  .key.k3 { background: linear-gradient(var(--c3a), var(--c3b)); }
+  .key.k4 { background: linear-gradient(var(--c4a), var(--c4b)); }
+
+  /* יתרונות */
+  .features { margin-top: 6mm; width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 3mm 5mm; }
+  .feat {
+    display: flex; align-items: center; gap: 3mm; padding: 3mm 4mm; border-radius: 4mm;
+    background: var(--glass); border: .3mm solid var(--glass-line);
+    font-size: 4.3mm; line-height: 1.35;
+  }
+  .feat .ic { flex: none; width: 9mm; height: 9mm; border-radius: 50%; display: grid; place-items: center; font-size: 4.8mm;
+    background: radial-gradient(circle at 35% 30%, #8e1024, #3d0712); border: .4mm solid var(--gold-2); }
+  .feat b { color: var(--gold); }
+
+  .for { margin-top: 6mm; text-align: center; font-size: 4.6mm; color: var(--muted); }
+  .for b { color: var(--text); }
+  .tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 2.4mm; margin-top: 2.5mm; }
+  .tag { padding: 1.6mm 4.5mm; border-radius: 10mm; border: .3mm solid var(--glass-line); background: rgba(110, 12, 28, .6); font-size: 4.2mm; font-weight: 700; }
+
+  .footer { margin-top: auto; width: 100%; text-align: center; padding-top: 4mm; border-top: .3mm solid rgba(255, 210, 120, .35); }
+  .footer .cta { font-family: "Suez One", serif; font-size: 8.4mm; }
+  .footer .note { margin-top: 1mm; font-size: 4mm; color: var(--muted); }
+  .contact {
+    margin: 3.5mm auto 0; display: inline-flex; align-items: center; gap: 6mm;
+    padding: 3mm 8mm; border-radius: 30mm;
+    background: linear-gradient(180deg, rgba(120, 15, 30, .85), rgba(45, 5, 13, .95));
+    border: .5mm solid var(--gold-2); box-shadow: 0 0 5mm rgba(255, 170, 40, .3);
+  }
+  .c-label { font-weight: 900; font-size: 5mm; color: var(--gold); }
+  .c-item { display: inline-flex; align-items: center; gap: 2mm; }
+  .c-ic { font-size: 5mm; }
+  .c-val { font-weight: 700; font-size: 5.6mm; color: var(--text); letter-spacing: .2mm; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="goldGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff3b0"/><stop offset=".45" stop-color="#ffc928"/><stop offset="1" stop-color="#b8740a"/>
+    </linearGradient>
+    <radialGradient id="markBg" cx=".4" cy=".3" r=".8">
+      <stop offset="0" stop-color="#8e1024"/><stop offset=".7" stop-color="#3d0712"/><stop offset="1" stop-color="#1c0208"/>
+    </radialGradient>
+    <radialGradient id="hotKey" cx=".35" cy=".3" r=".9">
+      <stop offset="0" stop-color="#ff9aa8"/><stop offset=".5" stop-color="#e0213f"/><stop offset="1" stop-color="#7a0014"/>
+    </radialGradient>
+    <symbol id="logo-mark" viewBox="0 0 120 120">
+      <circle cx="60" cy="60" r="56" fill="url(#markBg)" stroke="url(#goldGrad)" stroke-width="4"/>
+      <circle cx="60" cy="60" r="47" fill="none" stroke="#ffc928" stroke-opacity=".55" stroke-width="1.5" stroke-dasharray="1.5 4.2"/>
+      <g fill="url(#goldGrad)">
+        <rect x="31" y="31" width="16" height="16" rx="4"/><rect x="52" y="31" width="16" height="16" rx="4"/><rect x="73" y="31" width="16" height="16" rx="4"/>
+        <rect x="31" y="52" width="16" height="16" rx="4"/><rect x="73" y="52" width="16" height="16" rx="4"/>
+        <rect x="31" y="73" width="16" height="16" rx="4"/><rect x="52" y="73" width="16" height="16" rx="4"/><rect x="73" y="73" width="16" height="16" rx="4"/>
+      </g>
+      <rect x="49" y="49" width="22" height="22" rx="5" fill="url(#hotKey)" stroke="#fff3b0" stroke-width="2"/>
+      <path d="M60 41v-5M60 84v-5M41 60h-5M84 60h-5" stroke="#fff3b0" stroke-width="2" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="star" viewBox="0 0 24 24">
+      <path d="M12 1.5l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.6 5.6 21.1 7 14l-5.3-5 7.2-.9z" fill="url(#goldGrad)" stroke="#7a4a00" stroke-width=".8" stroke-linejoin="round"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="page">
+  <div class="rays"></div>
+  <div class="vignette"></div>
+
+  <div class="logo">
+    <svg class="mark"><use href="#logo-mark"/></svg>
+    <div class="logo-text">
+      <div class="logo-name gold-text">חידון בקליק</div>
+      <div class="logo-tag">חייגו · הקישו · נצחו</div>
+    </div>
+  </div>
+
+  <div class="headline">חידון אינטראקטיבי חי לאירוע שלכם,<br>וכל משתתף עונה <em>מהטלפון שלו</em></div>
+  <div class="sub">השאלות על המסך הגדול, המשתתפים מחייגים ומקישים את התשובה, והניקוד והמנצחים מופיעים מול כולם, עם מוזיקה ואפקטים.</div>
+
+  <div class="launch">
+    <svg class="star"><use href="#star"/></svg>
+    <div class="launch-text">
+      <div class="launch-big gold-text">במחיר השקה!</div>
+      <div class="launch-small">לזמן מוגבל בלבד</div>
+    </div>
+    <svg class="star"><use href="#star"/></svg>
+  </div>
+
+  <div class="section-title gold-text">איך זה עובד?</div>
+  <div class="steps">
+    <div class="step">
+      <div class="step-num">1</div>
+      <h3>חייגו</h3>
+      <p>כל משתתף מתקשר למספר שעל המסך, ונשאר על הקו לאורך כל המשחק</p>
+    </div>
+    <div class="step">
+      <div class="step-num">2</div>
+      <h3>הקישו</h3>
+      <p>כשהשאלה עולה, מקישים בטלפון את מספר התשובה</p>
+      <div class="keys"><span class="key k1">1</span><span class="key k2">2</span><span class="key k3">3</span><span class="key k4">4</span></div>
+    </div>
+    <div class="step">
+      <div class="step-num">3</div>
+      <h3>נצחו</h3>
+      <p>מי שעונה נכון ומהר יותר צובר יותר נקודות, ומגיע לפודיום</p>
+    </div>
+  </div>
+
+  <div class="features">
+    <div class="feat"><span class="ic">📞</span><span><b>כל טלפון מתאים</b>, גם טלפון כשר, בלי אפליקציה ובלי אינטרנט</span></div>
+    <div class="feat"><span class="ic">👥</span><span><b>עד 50 משתתפים</b> משחקים יחד בו־זמנית</span></div>
+    <div class="feat"><span class="ic">✨</span><span><b>מסך מרהיב</b> עם מוזיקה, אפקטים וטבלת ניקוד</span></div>
+    <div class="feat"><span class="ic">📝</span><span><b>השאלות שלכם</b>, מותאמות לאירוע ולקהל</span></div>
+    <div class="feat"><span class="ic">📊</span><span><b>חידון וגם סקר</b> באותו משחק</span></div>
+    <div class="feat"><span class="ic">🏆</span><span><b>מנצחים ותוצאות</b> בסוף המשחק, ואפשר לשמור קובץ</span></div>
+  </div>
+
+  <div class="for"><b>מושלם ל:</b>
+    <div class="tags">
+      <span class="tag">שמחות ואירועים משפחתיים</span>
+      <span class="tag">מוסדות חינוך</span>
+      <span class="tag">ערבי גיבוש</span>
+      <span class="tag">כנסים וימי עיון</span>
+      <span class="tag">קהילות וארגונים</span>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="cta gold-text">הזמינו עכשיו, במחיר השקה!</div>
+    <div class="note">המחיר המיוחד בתוקף לזמן מוגבל</div>
+    <div class="contact">
+      <span class="c-label">ליצירת קשר:</span>
+      <span class="c-item"><span class="c-ic">📞</span><span class="c-val" dir="ltr">052-766-0458</span></span>
+      <span class="c-item"><span class="c-ic">✉️</span><span class="c-val" dir="ltr">oz2468135@gmail.com</span></span>
+    </div>
+  </div>
+</div>
+</body>
+</html>

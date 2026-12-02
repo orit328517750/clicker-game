@@ -131,18 +131,15 @@ io.on('connection', socket => {
     end: () => game.end(),
     reset: () => game.resetGame(),
     remove: d => game.removePlayer(d.phone),
-    csv: () => {
-      if (!game.lastCsvContent) throw new Error('אין עדיין תוצאות');
-      return { fileName: game.lastCsv, content: game.lastCsvContent };
-    },
+    results: () => game.buildResults(), // קובץ אקסל, base64
   };
-  socket.on('host', (msg, ack) => {
+  socket.on('host', async (msg, ack) => {
     if (!lock.sockets.has(socket.id)) return ack && ack({ ok: false, error: 'המשחק עבר למנחה אחר' });
     lock.activeAt = Date.now();
     try {
       const fn = actions[msg && msg.action];
       if (!fn) throw new Error('פעולה לא מוכרת');
-      const result = fn(msg.data || {});
+      const result = await fn(msg.data || {});
       ack && ack({ ok: true, ...(result || {}) });
     } catch (e) {
       ack && ack({ ok: false, error: e.message });

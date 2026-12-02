@@ -1,9 +1,10 @@
 // לוגיקת המשחק: משתתפים, שאלות, טיימר, ניקוד ותוצאות
 // השרת לא שומר שום קובץ: השאלות והשמות מגיעים מהדפדפן של המנחה,
-// וקובץ התוצאות נשלח אליו להורדה.
+// וקובץ התוצאות (אקסל) נשלח אליו להורדה.
 const fs = require('fs');
 const path = require('path');
 const EventEmitter = require('events');
+const { buildResultsXlsx } = require('./results');
 
 // שלבי המשחק
 // lobby    - מסך פתיחה
@@ -47,6 +48,8 @@ class Game extends EventEmitter {
       const time = Math.round(Number(q.time));
       const out = { type, text, options, time: time >= 5 && time <= 300 ? time : 20 };
       if (type === 'quiz') out.correct = correct;
+      // תמונה: רק מזהה. התמונה עצמה שמורה בדפדפן של המנחה ומוצגת משם
+      if (typeof q.image === 'string' && /^img_[a-z0-9]{4,40}$/.test(q.image)) out.image = q.image;
       return out;
     });
     return { title, questions };
@@ -90,8 +93,7 @@ class Game extends EventEmitter {
     this.qIndex = -1;
     this.answers = []; // answers[qIndex] = Map(phone -> {key, elapsedMs, points, correct})
     this.q = null; // מצב זמן של השאלה הנוכחית
-    this.lastCsv = null;
-    this.lastCsvContent = null;
+    this.resultsFile = null;
     // משחק חדש: מי שלא מחובר יוצא מהרשימה (השם שלו שמור, ויחזור אם יתקשר שוב)
     for (const [phone, p] of this.players) if (!p.connected) this.players.delete(phone);
     for (const p of this.players.values()) p.score = 0;
@@ -103,12 +105,14 @@ class Game extends EventEmitter {
     return 'משתתף ' + String(phone).slice(-4);
   }
 
-  // מחזיר את המשתתף, או null אם המשחק מלא
+  // מחזיר את המשתתף, או null אם המשחק מלא.
+  // maxPlayers ריק או 0 = בלי הגבלה על מספר המשתתפים
   join(phone, callId) {
     let p = this.players.get(phone);
     if (!p) {
+      const max = Number(this.config.maxPlayers) || 0;
       const connected = [...this.players.values()].filter(x => x.connected).length;
-      if (connected >= this.config.maxPlayers) return null;
+      if (max > 0 && connected >= max) return null;
       p = { phone, name: this.names[phone] || this.defaultName(phone), score: 0, connected: true, callId, joinedAt: Date.now() };
       this.players.set(phone, p);
     }
@@ -240,13 +244,9 @@ class Game extends EventEmitter {
     if (this.phase === 'ended') return;
     if (this.phase === 'open') this.closeQuestion(false);
     this.phase = 'ended';
-    try {
-      const csv = this.buildCsv();
-      this.lastCsv = csv.fileName;
-      this.lastCsvContent = csv.content;
-    } catch (e) {
-      console.error('שגיאה ביצירת CSV:', e);
-    }
+    this.endedAt = new Date();
+    const d = this.endedAt, pad = n => String(n).padStart(2, '0');
+    this.resultsFile = `results-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}.xlsx`;
     this.emitState();
   }
 
@@ -328,6 +328,7 @@ class Game extends EventEmitter {
         options: question.options,
         time: question.time,
         correct: showResults ? question.correct : null,
+        image: question.image || null,
       },
       remainingMs: this.phase === 'open' ? this.remainingMs() : 0,
       paused: !!(this.q && this.q.pausedAt && this.phase === 'open'),
@@ -337,7 +338,7 @@ class Game extends EventEmitter {
       counts,
       players: [...this.players.values()].map(p => ({ phone: p.phone, name: p.name, connected: p.connected, score: p.score })),
       ranking: ranking.map(r => ({ ...r, lastPoints: lastPoints[r.phone] || 0 })),
-      lastCsv: this.lastCsv,
+      resultsFile: this.resultsFile,
     };
   }
 
@@ -345,42 +346,17 @@ class Game extends EventEmitter {
     this.emit('state', this.state());
   }
 
-  // ---------- CSV ----------
-  // קובץ התוצאות נבנה בזיכרון ונשלח לדפדפן של המנחה
-  buildCsv() {
-    const d = new Date();
-    const pad = n => String(n).padStart(2, '0');
-    const fileName = `results-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}.csv`;
-
-    const played = this.questions.map((q, i) => ({ q, i })).filter(x => this.answers[x.i]);
-    const header = ['דירוג', 'שם', 'טלפון', 'ניקוד', 'תשובות נכונות'];
-    for (const { q, i } of played) {
-      header.push(`ש${i + 1} תשובה`);
-      if (q.type === 'quiz') header.push(`ש${i + 1} נקודות`, `ש${i + 1} שניות`);
-    }
-    const rows = [header];
-    this.ranking().forEach((r, idx) => {
-      const row = [idx + 1, r.name, r.phone, r.score, r.correctCount];
-      for (const { q, i } of played) {
-        const a = this.answers[i].get(r.phone);
-        row.push(a ? a.key : '');
-        if (q.type === 'quiz') row.push(a ? a.points : '', a ? (a.elapsedMs / 1000).toFixed(1) : '');
-      }
-      rows.push(row);
-    });
-    // סיכום שאלות
-    rows.push([]);
-    rows.push(['שאלה', 'סוג', 'טקסט', 'תשובה נכונה', 'ענו', 'ספירת 1', 'ספירת 2', 'ספירת 3', 'ספירת 4']);
-    for (const { q, i } of played) {
-      const counts = [0, 0, 0, 0];
-      for (const a of this.answers[i].values()) counts[a.key - 1]++;
-      rows.push([i + 1, q.type === 'quiz' ? 'חידון' : 'סקר', q.text, q.correct || '', this.answers[i].size, ...counts.slice(0, q.options.length)]);
-    }
-    const content = '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
-    return { fileName, content };
+  // ---------- קובץ תוצאות ----------
+  // קובץ האקסל נבנה בזיכרון כשהמנחה מבקש אותו, ונשלח לדפדפן שלו
+  async buildResults() {
+    if (this.phase !== 'ended' || !this.resultsFile) throw new Error('אין עדיין תוצאות');
+    const questions = this.questions
+      .map((q, i) => ({ ...q, num: i + 1, answers: this.answers[i] }))
+      .filter(q => q.answers);
+    const buffer = await buildResultsXlsx({ title: this.title, date: this.endedAt, questions, ranking: this.ranking() });
+    return { fileName: this.resultsFile, base64: buffer.toString('base64') };
   }
 }
-
 // 972-52-1234567 / +972521234567 / 052-1234567 -> 0521234567
 function normalizePhone(phone) {
   let d = String(phone || '').replace(/\D/g, '');
@@ -388,10 +364,6 @@ function normalizePhone(phone) {
   return d;
 }
 
-function csvCell(v) {
-  const s = v === undefined || v === null ? '' : String(v);
-  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-}
 
 Game.normalizePhone = normalizePhone;
 module.exports = Game;
