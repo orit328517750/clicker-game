@@ -245,8 +245,11 @@ class Game extends EventEmitter {
     if (this.phase === 'open') this.closeQuestion(false);
     this.phase = 'ended';
     this.endedAt = new Date();
-    const d = this.endedAt, pad = n => String(n).padStart(2, '0');
-    this.resultsFile = `results-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}.xlsx`;
+    // שם הקובץ בשעון ישראל (השרת בענן רץ בשעון עולמי)
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hourCycle: 'h23',
+      year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      .formatToParts(this.endedAt).map(x => [x.type, x.value]));
+    this.resultsFile = `results-${p.year}-${p.month}-${p.day}_${p.hour}-${p.minute}-${p.second}.xlsx`;
     this.emitState();
   }
 

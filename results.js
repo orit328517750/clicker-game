@@ -3,7 +3,11 @@
 //   מה כל אחד ענה - שורה לכל משתתף, עמודה לכל שאלה, והתשובה שבחר במילים (ירוק = צדק, אדום = טעה)
 //   סיכום שאלות   - לכל שאלה: כמה בחרו כל תשובה, ומה הייתה התשובה הנכונה
 //   פירוט מלא     - שורה לכל הקשה, עם סינון, למי שרוצה למיין ולחפש
+//
+// הקובץ נכתב שורה אחרי שורה (stream), ולא נבנה כולו בזיכרון: במשחק של 1000 משתתפים
+// ו-30 שאלות בנייה בזיכרון תפסה כמעט 500MB, יותר ממה שיש לשרת החינמי.
 const ExcelJS = require('exceljs');
+const { PassThrough } = require('stream');
 
 const C = {
   head: 'FF7A0E24', headText: 'FFFFFFFF',
@@ -13,44 +17,58 @@ const C = {
   bad: 'FFFFC7CE', badText: 'FF9C0006',
   none: 'FFF2F2F2', noneText: 'FF808080',
   poll: 'FFDDEBF7',
+  keyRow: 'FFEFF7EA',
   border: 'FFBFBFBF',
 };
+// סגנונות משותפים (אובייקט אחד לכל סגנון, לא חדש לכל תא)
 const fill = argb => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
+const F = Object.fromEntries(Object.entries(C).map(([k, v]) => [k, fill(v)]));
 const thin = { style: 'thin', color: { argb: C.border } };
-const box = { top: thin, bottom: thin, left: thin, right: thin };
+const BOX = { top: thin, bottom: thin, left: thin, right: thin };
+const CENTER = { horizontal: 'center', vertical: 'middle', wrapText: true };
+const RIGHT = { horizontal: 'right', vertical: 'middle', wrapText: true };
+const FONT = {
+  head: { bold: true, color: { argb: C.headText } },
+  ok: { color: { argb: C.okText } }, okBold: { bold: true, color: { argb: C.okText } },
+  bad: { color: { argb: C.badText } },
+  none: { color: { argb: C.noneText }, italic: true },
+  bold: { bold: true }, sub: { color: { argb: 'FF595959' } }, note: { italic: true, color: { argb: 'FF595959' } },
+};
 const MEDALS = ['🥇', '🥈', '🥉'];
 const pct = (n, d) => (d ? n / d : 0);
 const secs = ms => Math.round(ms / 100) / 10;
 
-function styleHeader(row) {
-  row.eachCell(c => {
-    c.fill = fill(C.head);
-    c.font = { bold: true, color: { argb: C.headText } };
-    c.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
-    c.border = box;
-  });
+// תאים 1..n בשורה: מסגרת ויישור לאמצע
+function frame(row, n) {
+  for (let i = 1; i <= n; i++) { const c = row.getCell(i); c.border = BOX; c.alignment = CENTER; }
+}
+
+function styleHeader(row, n) {
+  for (let i = 1; i <= n; i++) {
+    const c = row.getCell(i);
+    c.fill = F.head; c.font = FONT.head; c.alignment = CENTER; c.border = BOX;
+  }
   row.height = 32;
 }
 
-function sheet(wb, name, widths) {
-  const ws = wb.addWorksheet(name, { views: [{ rightToLeft: true }] });
-  ws.columns = widths.map(width => ({ width }));
-  return ws;
+// שתי שורות כותרת בראש הגיליון
+function titleRows(ws, title, sub, cols) {
+  const t = ws.addRow([title]);
+  t.getCell(1).font = { bold: true, size: 16, color: { argb: C.title } };
+  t.getCell(1).alignment = { horizontal: 'right' };
+  t.height = 26;
+  ws.mergeCells(1, 1, 1, cols);
+  const s = ws.addRow([sub]);
+  s.getCell(1).font = FONT.sub;
+  s.getCell(1).alignment = { horizontal: 'right' };
+  ws.mergeCells(2, 1, 2, cols);
+  t.commit(); s.commit();
 }
 
-// שורת כותרת גדולה בראש הגיליון
-function titleRows(ws, title, sub, cols) {
-  ws.mergeCells(1, 1, 1, cols);
-  const t = ws.getCell(1, 1);
-  t.value = title;
-  t.font = { bold: true, size: 16, color: { argb: C.title } };
-  t.alignment = { horizontal: 'right' };
-  ws.getRow(1).height = 26;
-  ws.mergeCells(2, 1, 2, cols);
-  const s = ws.getCell(2, 1);
-  s.value = sub;
-  s.font = { color: { argb: 'FF595959' } };
-  s.alignment = { horizontal: 'right' };
+function sheet(wb, name, widths, frozen) {
+  const ws = wb.addWorksheet(name, { views: [{ rightToLeft: true, state: 'frozen', ...frozen }] });
+  ws.columns = widths.map(width => ({ width }));
+  return ws;
 }
 
 /**
@@ -59,9 +77,15 @@ function titleRows(ws, title, sub, cols) {
  * @param {Date}   d.date
  * @param {Array}  d.questions   השאלות שנשאלו בפועל: {num, type, text, options, correct, answers: Map(phone -> {key, elapsedMs, correct, points})}
  * @param {Array}  d.ranking     המשתתפים לפי הדירוג: {name, phone, score, correctCount}
+ * @returns {Promise<Buffer>}
  */
 async function buildResultsXlsx({ title, date, questions, ranking }) {
-  const wb = new ExcelJS.Workbook();
+  const out = new PassThrough();
+  const chunks = [];
+  out.on('data', c => chunks.push(c));
+  const done = new Promise((resolve, reject) => { out.on('end', resolve); out.on('error', reject); });
+
+  const wb = new ExcelJS.stream.xlsx.WorkbookWriter({ stream: out, useStyles: true, useSharedStrings: false });
   wb.creator = 'חידון בקליק';
   wb.created = date;
   const when = date.toLocaleString('he-IL', { dateStyle: 'full', timeStyle: 'short', timeZone: 'Asia/Jerusalem' });
@@ -70,116 +94,125 @@ async function buildResultsXlsx({ title, date, questions, ranking }) {
 
   // ---------- מנצחים ----------
   {
-    const ws = sheet(wb, 'מנצחים', [10, 24, 15, 11, 16, 12, 16, 14]);
+    const ws = sheet(wb, 'מנצחים', [10, 24, 15, 11, 16, 12, 16, 14], { ySplit: 4 });
     const winner = ranking[0];
     titleRows(ws, `${title} – תוצאות`, `${when} · ${ranking.length} משתתפים · ${questions.length} שאלות (${quizzes.length} חידון, ${questions.length - quizzes.length} סקר)` +
       (winner && winner.score > 0 ? ` · המנצח/ת: ${winner.name} עם ${winner.score} נקודות` : ''), 8);
-    ws.addRow([]);
-    styleHeader(ws.addRow(['מקום', 'שם', 'טלפון', 'ניקוד', 'תשובות נכונות', 'אחוז הצלחה', 'זמן תגובה ממוצע (שניות)', 'ענה על']));
+    ws.addRow([]).commit();
+    const h = ws.addRow(['מקום', 'שם', 'טלפון', 'ניקוד', 'תשובות נכונות', 'אחוז הצלחה', 'זמן תגובה ממוצע (שניות)', 'ענה על']);
+    styleHeader(h, 8); h.commit();
     ranking.forEach((r, i) => {
-      const answered = questions.filter(q => q.answers.has(r.phone));
-      const times = quizzes.map(q => q.answers.get(r.phone)).filter(Boolean).map(a => a.elapsedMs);
-      const avg = times.length ? secs(times.reduce((a, b) => a + b, 0) / times.length) : null;
+      let answered = 0, timeSum = 0, timeN = 0;
+      for (const q of questions) {
+        const a = q.answers.get(r.phone);
+        if (!a) continue;
+        answered++;
+        if (q.type === 'quiz') { timeSum += a.elapsedMs; timeN++; }
+      }
+      const medal = i < 3 && r.score > 0;
       const row = ws.addRow([
-        i < 3 && r.score > 0 ? `${MEDALS[i]} ${i + 1}` : i + 1,
+        medal ? `${MEDALS[i]} ${i + 1}` : i + 1,
         r.name, r.phone, r.score,
         `${r.correctCount} מתוך ${quizzes.length}`,
         pct(r.correctCount, quizzes.length),
-        avg,
-        `${answered.length} מתוך ${questions.length}`,
+        timeN ? secs(timeSum / timeN) : null,
+        `${answered} מתוך ${questions.length}`,
       ]);
+      frame(row, 8);
+      row.getCell(2).alignment = RIGHT;
       row.getCell(6).numFmt = '0%';
-      row.eachCell({ includeEmpty: true }, c => { c.border = box; c.alignment = { horizontal: 'center', vertical: 'middle' }; });
-      row.getCell(2).alignment = { horizontal: 'right', vertical: 'middle' };
-      if (i < 3 && r.score > 0) {
-        row.eachCell({ includeEmpty: true }, c => { c.fill = fill([C.gold, C.silver, C.bronze][i]); });
-        row.font = { bold: true, size: i === 0 ? 13 : 11 };
+      if (medal) {
+        const f = [F.gold, F.silver, F.bronze][i];
+        const font = { bold: true, size: i === 0 ? 13 : 11 };
+        for (let c = 1; c <= 8; c++) { row.getCell(c).fill = f; row.getCell(c).font = font; }
         row.height = i === 0 ? 24 : 20;
       }
+      row.commit();
     });
-    if (!ranking.length) ws.addRow(['אין משתתפים']);
-    ws.views = [{ rightToLeft: true, state: 'frozen', ySplit: 4 }];
+    if (!ranking.length) ws.addRow(['אין משתתפים']).commit();
+    ws.commit();
   }
 
   // ---------- מה כל אחד ענה ----------
   {
-    const ws = sheet(wb, 'מה כל אחד ענה', [8, 22, 14, 10, ...questions.map(() => 26)]);
-    const cols = 4 + questions.length;
-    titleRows(ws, 'מה כל אחד ענה', 'ירוק = ענה נכון (ובסוגריים הנקודות שקיבל) · אדום = טעה · אפור = לא ענה · כחול = סקר, אין תשובה נכונה', cols);
-    ws.addRow([]);
-    styleHeader(ws.addRow(['מקום', 'שם', 'טלפון', 'ניקוד', ...questions.map(q => `שאלה ${q.num}${q.type === 'poll' ? ' (סקר)' : ''}\n${q.text}`)]));
-    ws.getRow(4).height = 60;
+    const n = 4 + questions.length;
+    const ws = sheet(wb, 'מה כל אחד ענה', [8, 22, 14, 10, ...questions.map(() => 26)], { xSplit: 2, ySplit: 5 });
+    titleRows(ws, 'מה כל אחד ענה', 'ירוק = ענה נכון (ובסוגריים הנקודות שקיבל) · אדום = טעה · אפור = לא ענה · כחול = סקר, אין תשובה נכונה', n);
+    ws.addRow([]).commit();
+    const h = ws.addRow(['מקום', 'שם', 'טלפון', 'ניקוד', ...questions.map(q => `שאלה ${q.num}${q.type === 'poll' ? ' (סקר)' : ''}\n${q.text}`)]);
+    styleHeader(h, n); h.height = 60; h.commit();
     // שורה מתחת לכותרת: התשובה הנכונה
     const key = ws.addRow(['', 'התשובה הנכונה', '', '', ...questions.map(q => (q.type === 'quiz' ? '✓ ' + optText(q, q.correct) : '—'))]);
-    key.eachCell({ includeEmpty: true }, c => {
-      c.font = { bold: true, color: { argb: C.okText } };
-      c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-      c.border = box;
-      c.fill = fill('FFEFF7EA');
-    });
+    for (let i = 1; i <= n; i++) { const c = key.getCell(i); c.font = FONT.okBold; c.alignment = CENTER; c.border = BOX; c.fill = F.keyRow; }
+    key.commit();
     ranking.forEach((r, i) => {
-      const cells = questions.map(q => {
-        const a = q.answers.get(r.phone);
-        if (!a) return 'לא ענה';
-        if (q.type === 'poll') return optText(q, a.key);
-        return a.correct ? `✓ ${optText(q, a.key)} (+${a.points})` : `✗ ${optText(q, a.key)}`;
-      });
-      const row = ws.addRow([i + 1, r.name, r.phone, r.score, ...cells]);
-      row.eachCell({ includeEmpty: true }, c => { c.border = box; c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; });
-      row.getCell(2).alignment = { horizontal: 'right', vertical: 'middle' };
-      row.getCell(2).font = { bold: true };
+      const row = ws.addRow([i + 1, r.name, r.phone, r.score]);
+      frame(row, 4);
+      row.getCell(2).alignment = RIGHT;
+      row.getCell(2).font = FONT.bold;
       questions.forEach((q, j) => {
         const c = row.getCell(5 + j);
         const a = q.answers.get(r.phone);
-        if (!a) { c.fill = fill(C.none); c.font = { color: { argb: C.noneText }, italic: true }; }
-        else if (q.type === 'poll') c.fill = fill(C.poll);
-        else if (a.correct) { c.fill = fill(C.ok); c.font = { color: { argb: C.okText } }; }
-        else { c.fill = fill(C.bad); c.font = { color: { argb: C.badText } }; }
+        c.border = BOX; c.alignment = CENTER;
+        if (!a) { c.value = 'לא ענה'; c.fill = F.none; c.font = FONT.none; }
+        else if (q.type === 'poll') { c.value = optText(q, a.key); c.fill = F.poll; }
+        else if (a.correct) { c.value = `✓ ${optText(q, a.key)} (+${a.points})`; c.fill = F.ok; c.font = FONT.ok; }
+        else { c.value = `✗ ${optText(q, a.key)}`; c.fill = F.bad; c.font = FONT.bad; }
       });
+      row.commit();
     });
-    ws.views = [{ rightToLeft: true, state: 'frozen', xSplit: 2, ySplit: 5 }];
+    ws.commit();
   }
 
   // ---------- סיכום שאלות ----------
   {
-    const ws = sheet(wb, 'סיכום שאלות', [8, 9, 44, 30, 12, 10, 12]);
+    const ws = sheet(wb, 'סיכום שאלות', [8, 9, 44, 30, 12, 10, 12], { ySplit: 4 });
     titleRows(ws, 'סיכום שאלות', 'לכל שאלה: כמה בחרו כל תשובה. התשובה הנכונה מסומנת בירוק', 7);
-    ws.addRow([]);
-    styleHeader(ws.addRow(['שאלה', 'סוג', 'השאלה', 'תשובה', 'כמה בחרו', 'אחוז', 'נכונה?']));
+    ws.addRow([]).commit();
+    const h = ws.addRow(['שאלה', 'סוג', 'השאלה', 'תשובה', 'כמה בחרו', 'אחוז', 'נכונה?']);
+    styleHeader(h, 7); h.commit();
+    let rowNum = 4;
     for (const q of questions) {
       const counts = q.options.map(() => 0);
       for (const a of q.answers.values()) counts[a.key - 1]++;
       const answered = q.answers.size;
-      const start = ws.rowCount + 1;
+      const rows = [];
       q.options.forEach((o, k) => {
         const isRight = q.type === 'quiz' && q.correct === k + 1;
         const row = ws.addRow([k === 0 ? q.num : '', k === 0 ? (q.type === 'quiz' ? 'חידון' : 'סקר') : '', k === 0 ? q.text : '',
           `${k + 1}. ${o}`, counts[k], pct(counts[k], answered), isRight ? '✓' : '']);
+        frame(row, 7);
+        row.getCell(4).alignment = RIGHT;
         row.getCell(6).numFmt = '0%';
-        row.eachCell({ includeEmpty: true }, c => { c.border = box; c.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true }; });
-        row.getCell(4).alignment = { horizontal: 'right', vertical: 'middle', wrapText: true };
-        if (isRight) [4, 5, 6, 7].forEach(n => { const c = row.getCell(n); c.fill = fill(C.ok); c.font = { bold: true, color: { argb: C.okText } }; });
+        if (isRight) [4, 5, 6, 7].forEach(c => { row.getCell(c).fill = F.ok; row.getCell(c).font = FONT.okBold; });
+        rows.push(row);
       });
-      const missing = ranking.length - answered;
+      const missing = Math.max(0, ranking.length - answered);
       const sum = ws.addRow(['', '', '', q.type === 'quiz'
-        ? `ענו ${answered} · צדקו ${counts[q.correct - 1]} (${Math.round(100 * pct(counts[q.correct - 1], answered))}%) · לא ענו ${Math.max(0, missing)}`
-        : `ענו ${answered} · לא ענו ${Math.max(0, missing)}`]);
-      ws.mergeCells(sum.number, 4, sum.number, 7);
-      sum.getCell(4).font = { italic: true, color: { argb: 'FF595959' } };
+        ? `ענו ${answered} · צדקו ${counts[q.correct - 1]} (${Math.round(100 * pct(counts[q.correct - 1], answered))}%) · לא ענו ${missing}`
+        : `ענו ${answered} · לא ענו ${missing}`]);
+      sum.getCell(4).font = FONT.note;
       sum.getCell(4).alignment = { horizontal: 'right' };
-      // מיזוג תאי השאלה לאורך כל התשובות שלה
-      [1, 2, 3].forEach(col => ws.mergeCells(start, col, sum.number, col));
-      ws.getCell(start, 3).font = { bold: true };
-      ws.getCell(start, 1).font = { bold: true, size: 13 };
-      ws.addRow([]);
+      rows.push(sum);
+      const start = rowNum + 1, end = rowNum + rows.length;
+      ws.mergeCells(end, 4, end, 7);
+      // תאי השאלה ממוזגים לאורך כל התשובות שלה
+      [1, 2, 3].forEach(col => ws.mergeCells(start, col, end, col));
+      rows[0].getCell(1).font = { bold: true, size: 13 };
+      rows[0].getCell(3).font = FONT.bold;
+      rows.forEach(r => r.commit());
+      ws.addRow([]).commit();
+      rowNum = end + 1;
     }
-    ws.views = [{ rightToLeft: true, state: 'frozen', ySplit: 4 }];
+    ws.commit();
   }
 
   // ---------- פירוט מלא ----------
   {
-    const ws = sheet(wb, 'פירוט מלא', [22, 14, 8, 9, 40, 8, 28, 10, 10, 10]);
-    styleHeader(ws.addRow(['שם', 'טלפון', 'שאלה', 'סוג', 'השאלה', 'הקיש', 'התשובה שבחר', 'נכון?', 'נקודות', 'שניות']));
+    const ws = sheet(wb, 'פירוט מלא', [22, 14, 8, 9, 40, 8, 28, 10, 10, 10], { ySplit: 1 });
+    ws.autoFilter = 'A1:J1';
+    const h = ws.addRow(['שם', 'טלפון', 'שאלה', 'סוג', 'השאלה', 'הקיש', 'התשובה שבחר', 'נכון?', 'נקודות', 'שניות']);
+    styleHeader(h, 10); h.commit();
     for (const r of ranking) {
       for (const q of questions) {
         const a = q.answers.get(r.phone);
@@ -189,15 +222,17 @@ async function buildResultsXlsx({ title, date, questions, ranking }) {
           q.type === 'poll' ? '' : a ? a.points : 0,
           a ? secs(a.elapsedMs) : '']);
         const c = row.getCell(8);
-        if (c.value === 'כן') { c.fill = fill(C.ok); c.font = { color: { argb: C.okText } }; }
-        else if (c.value === 'לא') { c.fill = fill(C.bad); c.font = { color: { argb: C.badText } }; }
+        if (c.value === 'כן') { c.fill = F.ok; c.font = FONT.ok; }
+        else if (c.value === 'לא') { c.fill = F.bad; c.font = FONT.bad; }
+        row.commit();
       }
     }
-    ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: 10 } };
-    ws.views = [{ rightToLeft: true, state: 'frozen', ySplit: 1 }];
+    ws.commit();
   }
 
-  return Buffer.from(await wb.xlsx.writeBuffer());
+  await wb.commit();
+  await done;
+  return Buffer.concat(chunks);
 }
 
 module.exports = { buildResultsXlsx };
