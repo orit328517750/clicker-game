@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>השכרות – קישורים לאירועים</title>
+  <link rel="icon" href="data:,">
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&family=Suez+One&display=swap">
+  <style>
+    :root {
+      --bg: #1a030b; --panel: #2b0812; --panel2: #3a0c19; --line: rgba(255, 201, 40, .25);
+      --text: #fff8ec; --muted: #d9b99a; --gold: #ffcf3f; --red: #e0213f; --good: #5be37d;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Rubik", "Segoe UI", Arial, sans-serif; color: var(--text); background: radial-gradient(ellipse at top, #4a0a18, var(--bg) 60%); background-color: var(--bg); min-height: 100vh; }
+    header { display: flex; align-items: center; gap: 16px; padding: 16px 24px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+    h1 { margin: 0; font-family: "Suez One", serif; font-weight: 400; font-size: 1.8rem; background: linear-gradient(180deg, #fff3b0, #ffc928 50%, #b8740a); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    header a { color: var(--gold); margin-inline-start: auto; }
+    main { padding: 20px 24px 80px; max-width: 900px; }
+    section { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin-bottom: 20px; }
+    h2 { margin: 0 0 6px; font-size: 1.3rem; color: var(--gold); }
+    .hint { color: var(--muted); margin: 0 0 16px; font-size: .95rem; line-height: 1.5; }
+    label { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: .95rem; }
+    input { font: inherit; color: var(--text); background: #1d040b; border: 1px solid rgba(255, 220, 150, .25); border-radius: 10px; padding: 9px 12px; color-scheme: dark; }
+    input:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
+    button, .btn { font: inherit; font-weight: 700; cursor: pointer; border-radius: 10px; padding: 9px 16px; border: 1px solid rgba(255, 200, 80, .3); background: linear-gradient(180deg, #7a1022, #4a0613); color: #fff; text-decoration: none; display: inline-block; }
+    button:hover, .btn:hover { filter: brightness(1.2); }
+    button.gold { background: linear-gradient(180deg, #fff3b0, #ffc928 50%, #d99a00); color: #3a1300; border-color: #fff3b0; }
+    button.small, .btn.small { padding: 5px 10px; font-size: .9rem; }
+    button.ghost { background: transparent; }
+    .grid { display: grid; grid-template-columns: 2fr 1.3fr 1fr 1fr; gap: 12px; align-items: end; }
+    @media (max-width: 700px) { .grid { grid-template-columns: 1fr 1fr; } .grid .wide { grid-column: 1 / -1; } }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .note { color: var(--muted); font-size: .9rem; min-height: 1.3em; margin: 10px 0 0; }
+    .err { color: #ff8a8a; }
+    .result { display: none; margin-top: 18px; background: var(--panel2); border-radius: 12px; padding: 14px; }
+    .result.show { display: block; }
+    .result textarea { width: 100%; min-height: 170px; font: inherit; color: var(--text); background: #1d040b; border: 1px solid rgba(255, 220, 150, .25); border-radius: 10px; padding: 10px 12px; resize: vertical; line-height: 1.5; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 9px 8px; text-align: right; border-bottom: 1px solid rgba(255, 200, 80, .12); vertical-align: middle; }
+    th { color: var(--muted); font-weight: 500; font-size: .9rem; }
+    .badge { display: inline-block; font-size: .8rem; font-weight: 700; border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
+    .badge.future { background: #3b3b8a; }
+    .badge.active { background: #1d6b34; color: #d6ffe0; }
+    .badge.past { background: #4a3a3a; color: #bfa9a9; }
+    .empty { color: var(--muted); padding: 16px; text-align: center; }
+    #login { max-width: 420px; }
+    #login form { display: flex; gap: 8px; }
+    #login input { flex: 1; min-width: 0; }
+    #app { display: none; }
+    #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #ffcf3f; color: #3a1300; font-weight: 700; padding: 10px 20px; border-radius: 999px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+    #toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>השכרות</h1>
+    <a href="host.html">למסך המשחק</a>
+  </header>
+  <main>
+    <section id="login">
+      <h2>כניסה</h2>
+      <p class="hint">המסך הזה רק לבעלת המערכת. הכניסו את הקוד הראשי.</p>
+      <form><input type="password" placeholder="קוד ראשי" autocomplete="current-password"><button class="gold" type="submit">כניסה</button></form>
+      <p class="note err" id="loginErr"></p>
+    </section>
+
+    <div id="app">
+      <section>
+        <h2>קישור לאירוע חדש</h2>
+        <p class="hint">הקישור עובד רק בשעות שתבחרו (שעון ישראל). אחרי שעת הסיום יש ללקוח עוד 15 דקות לסיים משחק שכבר התחיל, ואז הכניסה נסגרת.</p>
+        <form id="newRental">
+          <div class="grid">
+            <label class="wide">שם הלקוח / האירוע<input name="name" required maxlength="60" placeholder="למשל: רחל כהן - בת מצווה"></label>
+            <label class="wide">תאריך<input name="date" type="date" required></label>
+            <label>משעה<input name="from" type="time" required value="18:00"></label>
+            <label>עד שעה<input name="to" type="time" required value="21:00"></label>
+          </div>
+          <p class="note" id="durationNote"></p>
+          <div class="row" style="margin-top:12px"><button class="gold" type="submit">צור קישור</button></div>
+          <p class="note err" id="newErr"></p>
+        </form>
+        <div class="result" id="result">
+          <p class="hint" style="margin-bottom:8px">הקישור מוכן. ההודעה למטה כוללת את הקישור, השעות ומספר הטלפון. אפשר לשנות בה מה שרוצים לפני השליחה.</p>
+          <textarea id="message"></textarea>
+          <div class="row" style="margin-top:10px">
+            <button class="gold" id="copyMsg" type="button">העתק הודעה</button>
+            <a class="btn" id="whatsapp" target="_blank" rel="noopener">שלח בוואטסאפ</a>
+            <button class="ghost" id="copyLink" type="button">העתק רק את הקישור</button>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>הקישורים שיצרתי</h2>
+        <p class="hint">הרשימה נשמרת בדפדפן הזה בלבד. הסרה מהרשימה לא מבטלת את הקישור. לקוחה ביטלה? יוצרים קישור ללקוחה החדשה באותן שעות, והוא קודם לקישור הישן. כדי לבטל את כל הקישורים בבת אחת מחליפים את הקוד הראשי ב-Render, ואז כל הקישורים הקיימים מפסיקים לעבוד.</p>
+        <div id="list"></div>
+      </section>
+    </div>
+  </main>
+  <div id="toast"></div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const LS = {
+      get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+      set(k, v) { try { localStorage.setItem(k, v); } catch { /* אין מקום */ } },
+      json(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+    };
+    // הקוד הראשי נשמר בנפרד מקוד הכניסה של מסך המשחק, כדי שבדיקה של קישור השכרה בדפדפן הזה לא תמחק אותו
+    const KEY = 'clicker.ownerKey';
+    const TZ = 'Asia/Jerusalem';
+    const GRACE_MS = 15 * 60 * 1000;
+    let info = { phone: '', brand: '' };
+    let current = null; // הקישור האחרון שנוצר
+
+    function toast(msg) {
+      const t = $('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(toast.t);
+      toast.t = setTimeout(() => t.classList.remove('show'), 2200);
+    }
+
+    async function api(path, body) {
+      const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: LS.get(KEY) || '', ...body }) });
+      const d = await res.json().catch(() => ({ ok: false, error: 'אין תשובה מהשרת' }));
+      if (!d.ok) throw Object.assign(new Error(d.error || 'שגיאה'), { status: res.status });
+      return d;
+    }
+
+    // ---------- זמנים בשעון ישראל ----------
+    // המרה של תאריך ושעה בישראל לרגע מדויק, גם אם המחשב מכוון לאזור זמן אחר
+    function israelTime(date, time) {
+      const [y, m, d] = date.split('-').map(Number);
+      const [h, min] = time.split(':').map(Number);
+      const guess = Date.UTC(y, m - 1, d, h, min);
+      const offsetAt = ms => {
+        const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+          .formatToParts(new Date(ms)).map(x => [x.type, x.value]));
+        return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute) - ms;
+      };
+      let ms = guess - offsetAt(guess);
+      ms = guess - offsetAt(ms);
+      return ms;
+    }
+    const fmtTime = ms => new Date(ms).toLocaleTimeString('he-IL', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
+    const fmtDay = ms => new Date(ms).toLocaleDateString('he-IL', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' });
+    const todayIsrael = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date());
+
+    // שעת סיום לפני שעת ההתחלה = למחרת (אירוע שנגמר אחרי חצות)
+    function readForm() {
+      const f = $('newRental');
+      const date = f.date.value, from = f.from.value, to = f.to.value;
+      if (!date || !from || !to) return null;
+      const start = israelTime(date, from);
+      let end = israelTime(date, to);
+      if (end <= start) end += 24 * 60 * 60 * 1000;
+      return { name: f.name.value.trim(), start, end };
+    }
+    function updateDuration() {
+      const r = readForm();
+      if (!r) return ($('durationNote').textContent = '');
+      const mins = Math.round((r.end - r.start) / 60000);
+      const h = Math.floor(mins / 60), m = mins % 60;
+      const len = [h ? (h === 1 ? 'שעה' : `${h} שעות`) : '', m ? `${m} דקות` : ''].filter(Boolean).join(' ו-');
+      const nextDay = fmtDay(r.end) !== fmtDay(r.start) ? ` (הסיום למחרת, ${fmtDay(r.end)})` : '';
+      const clash = saved().filter(x => overlaps(x, r) && Date.now() < x.end && !replacedBy(x, saved()));
+      const warn = clash.length ? ` שימי לב: בשעות האלה כבר יש קישור ל${clash.map(x => x.name).join(', ')}. הקישור החדש יקבל עדיפות, והקישור הקודם לא יוכל להפעיל משחק בשעות החופפות.` : '';
+      $('durationNote').textContent = `${fmtDay(r.start)}, ${fmtTime(r.start)} עד ${fmtTime(r.end)}${nextDay}. סך הכול ${len}.${warn}`;
+    }
+
+    function messageFor(r) {
+      return [
+        `שלום ${r.name},`,
+        `זה הקישור למשחק${info.brand ? ` "${info.brand}"` : ''}:`,
+        r.link,
+        '',
+        `הקישור פעיל ב${fmtDay(r.start)}, משעה ${fmtTime(r.start)} עד ${fmtTime(r.end)}.`,
+        info.phone ? `מספר הטלפון שהמשתתפים מחייגים אליו: ${info.phone}` : '',
+        '',
+        'אפשר לפתוח את הקישור כמה דקות לפני השעה, והמסך ייפתח לבד כשיגיע הזמן.',
+        'בהצלחה!',
+      ].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n');
+    }
+
+    async function copy(text) {
+      try { await navigator.clipboard.writeText(text); toast('הועתק'); }
+      catch { prompt('העתיקו מכאן:', text); }
+    }
+
+    // ---------- הרשימה ----------
+    const saved = () => LS.json('clicker.rentals') || [];
+    const overlaps = (a, b) => a.start < b.end && b.start < a.end;
+    const replacedBy = (r, list) => list.find(x => x.id !== r.id && overlaps(x, r) && x.created > r.created);
+    function status(r, list) {
+      const now = Date.now();
+      const by = replacedBy(r, list || saved());
+      if (by && now < r.end + GRACE_MS) return ['past', `הוחלף ב${by.name}`];
+      if (now < r.start) return ['future', 'עתידי'];
+      if (now < r.end) return ['active', 'פעיל עכשיו'];
+      if (now < r.end + GRACE_MS) return ['active', 'זמן לסיום משחק'];
+      return ['past', 'הסתיים'];
+    }
+    function renderList() {
+      const list = saved().sort((a, b) => {
+        const pa = Date.now() >= a.end + GRACE_MS, pb = Date.now() >= b.end + GRACE_MS;
+        if (pa !== pb) return pa ? 1 : -1; // קודם מה שעוד לא נגמר
+        return pa ? b.start - a.start : a.start - b.start;
+      });
+      if (!list.length) return ($('list').innerHTML = '<div class="empty">עוד לא נוצרו קישורים</div>');
+      $('list').innerHTML = `<table><thead><tr><th>לקוח</th><th>מתי</th><th>מצב</th><th></th></tr></thead><tbody>${
+        list.map(r => {
+          const [cls, label] = status(r, list);
+          return `<tr data-id="${esc(r.id)}"><td>${esc(r.name)}</td><td>${esc(fmtDay(r.start))}<br>${fmtTime(r.start)} עד ${fmtTime(r.end)}</td>
+            <td><span class="badge ${cls}">${label}</span></td>
+            <td><div class="row"><button class="small" data-act="msg">הודעה</button><button class="small ghost" data-act="link">קישור</button><button class="small ghost" data-act="del" title="הסרה מהרשימה">✕</button></div></td></tr>`;
+        }).join('')
+      }</tbody></table>`;
+    }
+    $('list').addEventListener('click', e => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      const id = btn.closest('tr').dataset.id;
+      const r = saved().find(x => x.id === id);
+      if (!r) return;
+      if (btn.dataset.act === 'link') copy(r.link);
+      if (btn.dataset.act === 'msg') { showResult(r); $('result').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+      if (btn.dataset.act === 'del' && confirm(`להסיר את "${r.name}" מהרשימה?\nהקישור עצמו ימשיך לעבוד עד שעת הסיום שלו.`)) {
+        LS.set('clicker.rentals', JSON.stringify(saved().filter(x => x.id !== id)));
+        renderList();
+      }
+    });
+
+    function showResult(r) {
+      current = r;
+      $('message').value = messageFor(r);
+      updateWhatsapp();
+      $('result').classList.add('show');
+    }
+    function updateWhatsapp() { $('whatsapp').href = 'https://wa.me/?text=' + encodeURIComponent($('message').value); }
+    $('message').addEventListener('input', updateWhatsapp);
+    $('copyMsg').onclick = () => copy($('message').value);
+    $('copyLink').onclick = () => current && copy(current.link);
+
+    $('newRental').addEventListener('input', updateDuration);
+    $('newRental').addEventListener('submit', async e => {
+      e.preventDefault();
+      $('newErr').textContent = '';
+      const r = readForm();
+      if (!r || !r.name) return ($('newErr').textContent = 'חסרים פרטים');
+      if (r.end < Date.now()) return ($('newErr').textContent = 'שעת הסיום כבר עברה');
+      try {
+        const { token } = await api('/api/rental', r);
+        const rental = { id: token.slice(-12), ...r, link: `${location.origin}/host.html?key=${token}`, created: Date.now() };
+        LS.set('clicker.rentals', JSON.stringify([...saved(), rental]));
+        renderList();
+        showResult(rental);
+        $('newRental').name.value = '';
+        updateDuration();
+      } catch (err) {
+        $('newErr').textContent = err.message;
+        if (err.status === 401) showLogin(err.message);
+      }
+    });
+
+    // ---------- כניסה ----------
+    function showLogin(msg) {
+      $('app').style.display = 'none';
+      $('login').style.display = '';
+      $('loginErr').textContent = msg || '';
+      $('login').querySelector('input').focus();
+    }
+    async function enter() {
+      try {
+        info = await api('/api/rental/check');
+        $('login').style.display = 'none';
+        $('app').style.display = 'block';
+        renderList();
+      } catch (err) {
+        showLogin(LS.get(KEY) || err.status !== 401 ? err.message : '');
+      }
+    }
+    $('login').querySelector('form').addEventListener('submit', e => {
+      e.preventDefault();
+      LS.set(KEY, $('login').querySelector('input').value.trim());
+      enter();
+    });
+
+    // הקוד הראשי שכבר שמור למסך המשחק בדפדפן הזה (אם זה לא קישור השכרה)
+    if (!LS.get(KEY)) {
+      const k = LS.get('clicker.key');
+      if (k && !k.startsWith('r.')) LS.set(KEY, k);
+    }
+    $('newRental').date.value = todayIsrael();
+    updateDuration();
+    setInterval(() => { if ($('app').style.display === 'block') renderList(); }, 60 * 1000);
+    enter();
+  </script>
+</body>
+</html>

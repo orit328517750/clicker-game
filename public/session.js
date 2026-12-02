@@ -44,33 +44,56 @@
     #gate button { font: inherit; font-weight: 700; cursor: pointer; border-radius: 10px; padding: 10px 18px; border: 1px solid #fff3b0;
       background: linear-gradient(180deg, #fff3b0, #ffc928 50%, #d99a00); color: #3a1300; }
     #gate .err { color: #ff8a8a; margin-top: 12px; min-height: 1.2em; }
+    #gate .other { margin: 0 0 8px; font-size: .9rem; }
+    #rentalBar { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 900; display: none;
+      font-family: "Rubik", "Segoe UI", Arial, sans-serif; font-size: 1rem; font-weight: 500; color: #3a1300;
+      background: linear-gradient(180deg, #fff3b0, #ffc928); border-radius: 999px; padding: 8px 20px; box-shadow: 0 6px 24px #0008; white-space: nowrap; }
+    #rentalBar.show { display: block; }
+    #rentalBar.over { background: linear-gradient(180deg, #ff9a9a, #e0213f); color: #fff; }
   `;
   const gate = document.createElement('div');
   gate.id = 'gate';
   gate.innerHTML = `<style>${css}</style><div class="box"><h2></h2><p></p>
-    <form><input type="password" placeholder="קוד כניסה" autocomplete="current-password"><button type="submit">כניסה</button></form>
+    <p class="other"></p><form><input type="password" placeholder="קוד כניסה" autocomplete="current-password"><button type="submit">כניסה</button></form>
     <div class="err"></div></div>`;
   const ready = fn => (document.body ? fn() : addEventListener('DOMContentLoaded', fn));
   ready(() => document.body.appendChild(gate));
 
+  // ---------- השכרה: שעות בשעון ישראל ----------
+  const TZ = 'Asia/Jerusalem';
+  const fmtTime = ms => new Date(ms).toLocaleTimeString('he-IL', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
+  const fmtDay = ms => new Date(ms).toLocaleDateString('he-IL', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' });
+  const rentalWhen = r => `${fmtDay(r.start)}, ${fmtTime(r.start)} עד ${fmtTime(r.end)}`;
+
   let retryTimer = null;
-  function showGate(status) {
+  function showGate(status, d) {
     clearTimeout(retryTimer);
+    const r = d && d.rental;
     const texts = {
       auth: ['כניסה למשחק', 'הכניסו את קוד הכניסה שקיבלתם.'],
       busy: ['המשחק תפוס כרגע', 'מנחה אחר מפעיל עכשיו משחק. אפשר להפעיל משחק רק כשהוא מסיים. המסך ינסה שוב לבד כל 15 שניות.'],
       taken: ['המשחק עבר למנחה אחר', 'מנחה אחר נכנס למשחק אחרי שהמשחק שלך היה לא פעיל. המסך ינסה שוב לבד כל 15 שניות.'],
       closed: ['הכניסה סגורה', 'לא הוגדר קוד כניסה בשרת. פנו למי ששלח לכם את הקישור.'],
+      early: ['ההשכרה עוד לא התחילה', r ? `הקישור פעיל ב${rentalWhen(r)}. המסך ייפתח לבד כשיגיע הזמן.` : ''],
+      replaced: ['הקישור הוחלף', 'השעות של הקישור הזה הועברו לאירוע אחר. לפרטים פנו למי ששלח לכם את הקישור.'],
+      expired: ['תקופת ההשכרה הסתיימה', r ? `הקישור היה פעיל ב${rentalWhen(r)}. להשכרה נוספת פנו למי ששלח לכם את הקישור.` : ''],
     }[status] || ['אין חיבור', ''];
+    const withForm = status === 'auth' || status === 'early' || status === 'expired' || status === 'replaced';
     ready(() => {
       gate.querySelector('h2').textContent = texts[0];
       gate.querySelector('p').textContent = texts[1];
-      gate.querySelector('form').style.display = status === 'auth' ? '' : 'none';
+      gate.querySelector('.other').textContent = status === 'auth' ? '' : 'יש לכם קוד אחר? הכניסו אותו כאן:';
+      gate.querySelector('.other').style.display = withForm && status !== 'auth' ? '' : 'none';
+      gate.querySelector('form').style.display = withForm ? '' : 'none';
+      gate.querySelector('input').value = '';
+      rentalBar.classList.remove('show');
       gate.querySelector('.err').textContent = status === 'auth' && LS.get('clicker.key') ? 'הקוד לא נכון' : '';
       gate.classList.add('show');
       if (status === 'auth') gate.querySelector('input').focus();
     });
     if (status === 'busy' || status === 'taken') retryTimer = setTimeout(() => socket.connect(), 15000);
+    // לפני ההתחלה: נכנסים לבד בשעה שנקבעה (ובודקים שוב לפחות כל 10 דקות)
+    if (status === 'early' && r) retryTimer = setTimeout(() => socket.connect(), Math.min(Math.max(r.start - Date.now(), 0) + 2000, 10 * 60 * 1000));
   }
   gate.addEventListener('submit', e => {
     e.preventDefault();
@@ -80,7 +103,26 @@
     gate.querySelector('.err').textContent = '';
     socket.connect();
   });
-  socket.on('gate', d => showGate(d.status));
+  socket.on('gate', d => showGate(d.status, d));
+
+  // התראה בתחתית המסך: 10 דקות לפני סוף ההשכרה, ואחרי הסוף כמה זמן נשאר לסיים את המשחק
+  const rentalBar = document.createElement('div');
+  rentalBar.id = 'rentalBar';
+  ready(() => document.body.appendChild(rentalBar));
+  let rental = null;
+  function updateRentalBar() {
+    if (!rental || !socket.connected) return rentalBar.classList.remove('show');
+    const now = Date.now() + rental.offset;
+    const mins = ms => Math.max(1, Math.ceil(ms / 60000));
+    let text = '';
+    if (now >= rental.end) text = `תקופת ההשכרה הסתיימה. אפשר לסיים את המשחק הנוכחי עד ${fmtTime(rental.graceEnd)} (עוד ${mins(rental.graceEnd - now)} דק')`;
+    else if (rental.end - now <= 10 * 60 * 1000) text = `נותרו ${mins(rental.end - now)} דקות להשכרה (עד ${fmtTime(rental.end)})`;
+    rentalBar.textContent = text;
+    rentalBar.classList.toggle('show', !!text);
+    rentalBar.classList.toggle('over', now >= rental.end);
+  }
+  socket.on('rental', d => { rental = { ...d, offset: d.now - Date.now() }; updateRentalBar(); });
+  setInterval(updateRentalBar, 10 * 1000);
 
   // ---------- נתוני המנחה ----------
   const store = {
@@ -92,6 +134,8 @@
   const readyCbs = [];
   socket.on('welcome', d => {
     clearTimeout(retryTimer);
+    rental = null; // אם זה קישור השכרה, הפרטים שלו מגיעים מיד אחר כך
+    updateRentalBar();
     gate.classList.remove('show');
     defaults = d.defaults || defaults;
     // פעם ראשונה בדפדפן הזה: מתחילים מהשאלות (והשמות) שמגיעים עם הפרויקט
