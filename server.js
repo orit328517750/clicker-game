@@ -152,6 +152,18 @@ io.on('connection', socket => {
 
 game.on('state', s => io.to('owner').emit('state', s));
 
+// ---------- הגנה מקריסה ----------
+// שגיאה בבקשה אחת מחזירה תשובת שגיאה, ולא מפילה את השרת
+app.use((err, req, res, next) => {
+  console.error('שגיאה בבקשה', req.method, req.path, err);
+  if (res.headersSent) return next(err);
+  res.status(500).type('text/plain; charset=utf-8').send('שגיאה זמנית');
+});
+// שגיאה שלא נתפסה בשום מקום (למשל בטיימר של שאלה): רושמים ביומן וממשיכים,
+// כדי שמשחק שרץ ושיחות שמחוברות לא ייפלו בגלל תקלה אחת
+process.on('uncaughtException', e => console.error('שגיאה לא צפויה (השרת ממשיך לרוץ):', e));
+process.on('unhandledRejection', e => console.error('שגיאה לא צפויה בפעולה (השרת ממשיך לרוץ):', e));
+
 server.listen(PORT, () => {
   console.log('===========================================');
   console.log(` מסך מנחה:   http://localhost:${PORT}/host.html`);
